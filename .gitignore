@@ -1,0 +1,19 @@
+# Система и редакторы
+.DS_Store
+.idea/
+.vscode/
+
+# Личные настройки Claude Code
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Секреты и ключи подписи
+.env
+.env.*
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+
+# Папки сборки добавить после выбора движка

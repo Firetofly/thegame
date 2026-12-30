@@ -22,6 +22,8 @@ Tower defence для Steam на Godot 4.8 (GDScript). Автор пробует 
 - `shaders/`: displacement земли, растений, дороги и врагов, общие функции в `common.gdshaderinc`. Время и волны передаёт `field.gd`, чтобы на паузе всё замирало.
 - PBR: вещества перечислены в начале `scripts/models/shape.gd` (`surface` у следующей части), расчёт в `shaders/pbr.gdshaderinc`. Солнце, тени и небо для отражений в `scripts/models/world_models.gd`.
 - `scripts/crowd.gd`: GPU instancing. Всё, чего на поле много, рисуй через него, а не отдельными узлами.
+- `scripts/sparks.gd`: все частицы (GPUParticles3D). `shaders/mist.gdshader` туман со светом, `shaders/blast.gdshader` облако взрыва, оба через raymarching.
+- Кнопка «Графика» (клавиша G) вызывает `set_rich()` в `field.gd`. Новый тяжёлый эффект подключай к ней, чтобы его можно было выключить.
 - Рендер Compatibility (нужен для браузерной сборки): свойство `transparency` у узлов в нём не работает, прозрачность задавай в материале.
 
 ## Команды

@@ -9,6 +9,7 @@ const Towers = preload("res://scripts/models/tower_models.gd")
 const Enemies = preload("res://scripts/models/enemy_models.gd")
 const World = preload("res://scripts/models/world_models.gd")
 const Crowd = preload("res://scripts/crowd.gd")
+const Sparks = preload("res://scripts/sparks.gd")
 const SCALE := 1.0 / 40.0
 const AREA := Rect2(-14, -16, 60, 42)
 const SLOT_REACH := 0.95
@@ -35,8 +36,11 @@ var _enemy_looks := {} ## Enemy -> { crowd, phase, spot }
 var _enemy_crowds := {} ## вид -> толпа на каждый вариант модели
 var _shot_starts := {} ## Shot -> откуда вылетел
 var _shot_crowds := {}
-var _bits: Crowd ## все осколки
-var _pieces: Array[Dictionary] = [] ## осколки: pos, turn, speed, size, color, age, life
+var _sparks: Sparks
+var _mist: MeshInstance3D
+var _grass: Array[Crowd] = []
+var _heights: PackedFloat32Array ## высота земли вместе со скалами, деревьями и замком
+var _columns := 0
 var _blasts: Array[Dictionary] = []
 var _waves: Array[Vector4] = [] ## волны по земле: x, z, возраст, сила
 var _next_wave := 0
@@ -59,7 +63,7 @@ func setup(p_battle: Battle) -> void:
 	_blasts.clear()
 	_enemy_looks.clear()
 	_shot_starts.clear()
-	_pieces.clear()
+	_sparks.clear()
 	_waves.clear()
 	for flash in _flashes:
 		flash.light_energy = 0.0
@@ -120,22 +124,13 @@ func advance(dt: float) -> void:
 		flash.visible = flash.light_energy > 0.0
 	for blast: Dictionary in _blasts.duplicate():
 		blast.age += dt
-		var t: float = blast.age / 0.3
+		var t: float = blast.age / 0.55
 		if t >= 1.0:
 			blast.node.queue_free()
 			_blasts.erase(blast)
 		else:
-			blast.node.scale = Vector3(1, 0.55, 1) * blast.radius * (0.35 + 0.65 * sqrt(t))
-			blast.material.albedo_color.a = 0.55 * (1.0 - t)
-	for piece in _pieces:
-		piece.age += dt
-		piece.speed.y -= 14.0 * dt
-		piece.pos += piece.speed * dt
-		if piece.pos.y < 0.1:
-			piece.pos.y = 0.1
-			piece.speed *= 0.4
-		piece.turn += Vector3(5, 3, 4) * dt
-	_pieces = _pieces.filter(func(piece: Dictionary) -> bool: return piece.age < piece.life)
+			blast.node.scale = Vector3(1, 0.7, 1) * blast.radius * (0.45 + 0.65 * sqrt(t))
+			blast.material.set_shader_parameter("age", t)
 	for popup: Dictionary in _popups.duplicate():
 		popup.age += dt
 		if popup.age > 0.8:
@@ -149,7 +144,6 @@ func _process(dt: float) -> void:
 	_show_towers(dt)
 	_show_enemies()
 	_show_shots()
-	_show_bits()
 	_show_range()
 	for material in _materials:
 		material.set_shader_parameter("time", _time)
@@ -263,15 +257,6 @@ func _show_shots() -> void:
 		crowd.end()
 
 
-func _show_bits() -> void:
-	_bits.begin()
-	for piece in _pieces:
-		var t: float = piece.age / piece.life
-		var turn := Basis.from_euler(piece.turn) * Basis.from_scale(Vector3.ONE * piece.size * (1.0 - t * t))
-		_bits.put(Transform3D(turn, piece.pos), piece.color)
-	_bits.end()
-
-
 func _show_range() -> void:
 	var slot := selected_slot if selected_slot >= 0 else hovered_slot
 	var reach := 0.0
@@ -311,31 +296,50 @@ func _on_enemy_died(pos: Vector2, reward: int) -> void:
 func _on_shot_landed(pos: Vector2, kind: String, splash: float) -> void:
 	if splash <= 0.0:
 		return
-	var color: Color = Look.TOWER.rune.lightened(0.4) if kind == "rune" else Look.COIN
+	var icy := kind == "rune"
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 14
-	sphere.rings = 6
-	sphere.material = _clear_material(color)
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	var cloud := ShaderMaterial.new()
+	cloud.shader = preload("res://shaders/blast.gdshader")
+	cloud.render_priority = 1
+	cloud.set_shader_parameter("hot", Color("eafaff") if icy else Color("ffd9a0"))
+	cloud.set_shader_parameter("cold", Look.TOWER.rune.lightened(0.55) if icy else Color("8a7358"))
+	Shape.add_patterns(cloud)
+	sphere.material = cloud
 	var node := _instance(sphere, self)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = to_world(pos, 0.1)
 	node.scale = Vector3.ONE * 0.01
-	_blasts.append({ "node": node, "age": 0.0, "radius": splash * SCALE, "material": sphere.material })
+	_blasts.append({ "node": node, "age": 0.0, "radius": splash * SCALE, "material": cloud })
 	if kind == "catapult":
 		_waves[_next_wave] = Vector4(pos.x * SCALE, pos.y * SCALE, 0.0, 0.3)
 		_flashes[_next_wave % FLASHES].position = to_world(pos, 2.2)
 		_flashes[_next_wave % FLASHES].light_energy = 1.3
 		_next_wave = (_next_wave + 1) % WAVES
-	_burst(to_world(pos, 0.3), color if kind == "rune" else Look.ROAD_EDGE, 6)
+	_burst(to_world(pos, 0.3), Color("cdeeff") if icy else Look.ROAD_EDGE, 12)
 
 
 func _burst(pos: Vector3, color: Color, count: int) -> void:
-	for i in count:
-		var way := Vector2.from_angle(randf() * TAU) * randf_range(0.8, 2.6)
-		_pieces.append({ "pos": pos, "turn": Vector3.ZERO, "color": color, "age": 0.0, "life": randf_range(0.4, 0.7),
-			"size": randf_range(0.16, 0.34), "speed": Vector3(way.x, randf_range(2.0, 4.5), way.y) })
+	_sparks.burst(pos, color, count > 20)
+
+
+## Скорость частиц: 0 на паузе, 2 при ускорении.
+func set_flow(speed: float) -> void:
+	if _sparks.speed != speed:
+		_sparks.speed = speed
+
+
+## Простая графика для слабых видеокарт: без тумана, листьев и половины травы.
+func set_rich(rich: bool) -> void:
+	_mist.visible = rich
+	_sparks.rich = rich
+	for crowd in _grass:
+		crowd.multimesh.visible_instance_count = crowd.count() if rich else crowd.count() / 2
+	for flash in _flashes:
+		flash.shadow_enabled = rich
 
 
 # --- Сборка мира, один раз ---
@@ -371,6 +375,12 @@ func _make_world() -> void:
 	_flag = _instance(World.flag(), _castle)
 	_flag.position = Vector3(0.3, 4.5, 0)
 	_plant(noise)
+	_raise(_castle.position, 1.4, 1.2, 1.2)
+	_raise(_castle.position + Vector3(0.3, 0, 0), 0.7, 4.2, 1.5)
+	_make_mist()
+	var gate := _castle.position + Vector3(-1.66, 0.95, 0)
+	_sparks = Sparks.new(AABB(Vector3(-2, 0.3, -5), Vector3(37, 5, 26)), [gate + Vector3(0, 0, 0.62), gate - Vector3(0, 0, 0.62)] as Array[Vector3])
+	add_child(_sparks)
 
 	_slot_meshes = [Towers.empty_slot(false), Towers.empty_slot(true)]
 	for slot in battle.slots:
@@ -386,10 +396,6 @@ func _make_world() -> void:
 			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), skin, CASTERS))
 	for kind: String in battle.rules.towers:
 		_shot_crowds[kind] = _crowd(Crowd.new(Towers.shot(kind), 128))
-	var bit := Shape.new(2)
-	bit.surface = Shape.SKIN
-	bit.ball(Vector3.ONE * 0.5, Color.WHITE, 0, 0.2)
-	_bits = _crowd(Crowd.new(bit.mesh(), 600, true))
 
 	_range = MeshInstance3D.new()
 	_range.mesh = _range_mesh()
@@ -423,7 +429,15 @@ func _make_ground(noise: FastNoiseLite) -> void:
 	var node := _instance(plane, self)
 	node.custom_aabb = AABB(Vector3(AREA.position.x, -1, AREA.position.y), Vector3(AREA.size.x, 6, AREA.size.y))
 	var material := _shader("ground")
-	material.set_shader_parameter("relief", World.relief(AREA, CELL, _clearance, noise))
+	var relief := World.relief(AREA, CELL, _clearance, noise)
+	var image := relief.get_image()
+	_columns = image.get_width()
+	for y in image.get_height():
+		for x in _columns:
+			_heights.append(image.get_pixel(x, y).r)
+	material.set_shader_parameter("relief", relief)
+	material.set_shader_parameter("dirt", Color("8a6f4c"))
+	material.set_shader_parameter("rock", Color("8d887e"))
 	material.set_shader_parameter("area", Vector4(AREA.position.x, AREA.position.y, AREA.size.x, AREA.size.y))
 	material.set_shader_parameter("cell", CELL)
 	material.set_shader_parameter("dark", Look.GRASS_DARK)
@@ -431,15 +445,40 @@ func _make_ground(noise: FastNoiseLite) -> void:
 	node.material_override = material
 
 
+## Запоминает препятствие для лучей солнца. sharp: 1 это конус, больше 1 это купол.
+func _raise(at: Vector3, radius: float, tall: float, sharp: float) -> void:
+	var center := (Vector2(at.x, at.z) - AREA.position) / CELL
+	var reach := ceili(radius / CELL)
+	for y in range(maxi(0, int(center.y) - reach), mini(_heights.size() / _columns, int(center.y) + reach + 2)):
+		for x in range(maxi(0, int(center.x) - reach), mini(_columns, int(center.x) + reach + 2)):
+			var away := Vector2(x, y).distance_to(center) * CELL / radius
+			if away < 1.0:
+				_heights[y * _columns + x] = maxf(_heights[y * _columns + x], at.y + tall * (1.0 - pow(away, sharp)))
+
+
+func _make_mist() -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(AREA.size.x, 3.6, AREA.size.y)
+	_mist = _instance(box, self)
+	_mist.position = Vector3(AREA.get_center().x, 1.6, AREA.get_center().y)
+	_mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := _shader("mist")
+	material.set_shader_parameter("sunlight", World.sunlight(AREA, CELL, _heights, _columns, _clearance))
+	material.set_shader_parameter("area", Vector4(AREA.position.x, AREA.position.y, AREA.size.x, AREA.size.y))
+	material.set_shader_parameter("cell", CELL)
+	material.set_shader_parameter("to_sun", Basis.from_euler(World.SUN_TURN * PI / 180.0).z)
+	_mist.material_override = material
+
+
 ## Деревья, камни и трава. Высокие деревья не ставим там, где они заслонят дорогу или площадку.
 func _plant(noise: FastNoiseLite) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var kinds: Array[Dictionary] = [
-		{ "model": World.crag, "variants": 4, "count": 130, "gap": 1.9, "behind": 3.0, "sway": 0.0 },
+		{ "model": World.crag, "variants": 4, "count": 130, "gap": 1.9, "behind": 3.0, "sway": 0.0, "shade": Vector2(1.15, 2.5) },
 		{ "model": World.ruin, "variants": 4, "count": 26, "gap": 1.3, "behind": 1.4, "sway": 0.0 },
-		{ "model": World.pine, "variants": 4, "count": 260, "gap": 1.0, "behind": 1.7, "sway": 0.03 },
-		{ "model": World.leafy, "variants": 4, "count": 120, "gap": 0.9, "behind": 1.6, "sway": 0.05 },
+		{ "model": World.pine, "variants": 4, "count": 260, "gap": 1.0, "behind": 1.7, "sway": 0.03, "shade": Vector2(0.65, 2.0) },
+		{ "model": World.leafy, "variants": 4, "count": 120, "gap": 0.9, "behind": 1.6, "sway": 0.05, "shade": Vector2(0.6, 1.7) },
 		{ "model": World.rock, "variants": 3, "count": 70, "gap": 0.45, "behind": 0.0, "sway": 0.0 },
 		{ "model": World.flower, "variants": 6, "count": 260, "gap": 0.25, "behind": 0.0, "sway": 0.7 },
 		{ "model": World.grass, "variants": 4, "count": 9000, "gap": 0.32, "behind": 0.0, "sway": 0.9 },
@@ -448,6 +487,8 @@ func _plant(noise: FastNoiseLite) -> void:
 		var crowds: Array[Crowd] = []
 		var material := _shader("plant")
 		material.set_shader_parameter("sway", kind.sway)
+		if kind.model == World.crag:
+			material.set_shader_parameter("snow_from", 2.3)
 		for v: int in kind.variants:
 			crowds.append(_crowd(Crowd.new(kind.model.call(v), ceili(float(kind.count) / kind.variants)), material))
 			if kind.sway > 0.5:
@@ -460,10 +501,16 @@ func _plant(noise: FastNoiseLite) -> void:
 				spot = _clearance(p - Vector2(0, kind.behind))
 			if spot < kind.gap:
 				continue
-			var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35))
-			crowds[i % crowds.size()].put(Transform3D(turn, Vector3(p.x, World.height(p, _clearance, noise), p.y)))
+			var size := rng.randf_range(0.8, 1.35)
+			var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size)
+			var at := Vector3(p.x, World.height(p, _clearance, noise), p.y)
+			crowds[i % crowds.size()].put(Transform3D(turn, at))
+			if kind.has("shade"):
+				_raise(at, kind.shade.x * size, kind.shade.y * size, 1.2)
 		for crowd in crowds:
 			crowd.end()
+		if kind.model == World.grass:
+			_grass = crowds
 
 
 func _shader(title: String) -> ShaderMaterial:
@@ -495,6 +542,7 @@ func _range_mesh() -> Mesh:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, arrays)
 		var material := _clear_material(Color(1, 1, 1, ring[2]))
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.render_priority = 2
 		result.surface_set_material(result.get_surface_count() - 1, material)
 	return result
 

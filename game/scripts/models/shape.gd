@@ -18,7 +18,6 @@ const DIRT := Vector4(0.0, 0.95, 2, 0.7)
 
 var at := Transform3D.IDENTITY ## куда ставится следующая часть
 var surface := STONE ## из чего следующая часть
-var snow_from := INF ## выше этой высоты пологие грани покрыты снегом
 var glow := 0.0 ## насколько она светится сама
 var rng := RandomNumberGenerator.new()
 var _points := PackedVector3Array()
@@ -93,8 +92,6 @@ func tri(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	var normal := (c - a).cross(b - a).normalized()
 	_points.append_array([a, b, c])
 	_normals.append_array([normal, normal, normal])
-	if normal.y > 0.55 and (a.y + b.y + c.y) / 3.0 > snow_from:
-		color = Color("eef2f6")
 	color.a = 1.0 - glow
 	_colors.append_array([color, color, color])
 	var shine := Vector2(surface.x, surface.y)

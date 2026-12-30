@@ -8,6 +8,7 @@ signal wave_pressed
 signal pause_pressed
 signal speed_pressed
 signal restart_pressed
+signal quality_pressed
 signal preview_changed(kind: String)
 
 const Battle = preload("res://scripts/battle.gd")
@@ -22,6 +23,7 @@ var _coins: Label
 var _wave: Label
 var _pause: Button
 var _speed: Button
+var _quality: Button
 var _call: Button
 var _next: HBoxContainer
 var _next_wave := -1
@@ -58,12 +60,13 @@ func setup(battle: Battle) -> void:
 
 # --- Обновление каждый кадр ---
 
-func refresh(paused: bool, fast: bool) -> void:
+func refresh(paused: bool, fast: bool, rich: bool) -> void:
 	_lives.text = str(_battle.lives)
 	_coins.text = str(_battle.coins)
 	_wave.text = "Волна %d из %d" % [_battle.wave, _battle.rules.waves.size()]
 	_pause.text = "Продолжить" if paused else "Пауза"
 	_speed.text = "Скорость ×2" if fast else "Скорость ×1"
+	_quality.text = "Графика: красивая" if rich else "Графика: простая"
 	_hint_label.text = "Пауза. Нажми пробел, чтобы продолжить" if paused else "Щёлкни по площадке с плюсом"
 	_hint.visible = paused or (_battle.towers.is_empty() and _popup_slot < 0 and _battle.wave == 0)
 	_refresh_wave_corner()
@@ -231,6 +234,9 @@ func _make_top_bar() -> void:
 	_wave = _label("", 22, Look.PAPER)
 	_wave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_wave)
+	_quality = _button("", func() -> void: quality_pressed.emit())
+	_quality.custom_minimum_size.x = 200
+	row.add_child(_quality)
 	_speed = _button("", func() -> void: speed_pressed.emit())
 	_speed.custom_minimum_size.x = 150
 	row.add_child(_speed)

@@ -79,6 +79,34 @@ static func _sky_snapshot() -> ImageTexture:
 	return _sky
 
 
+## Куда не достаёт солнце. Идём от солнца и тянем тень за каждым препятствием, опуская её с высотой лучей.
+## r: до какой высоты в этой точке тень, g: густота тумана (над дорогой он редкий, чтобы не мешал играть).
+static func sunlight(area: Rect2, cell: float, heights: PackedFloat32Array, columns: int, flat: Callable) -> ImageTexture:
+	var rows := heights.size() / columns
+	var to_sun := Basis.from_euler(SUN_TURN * PI / 180.0).z
+	var flat_way := Vector2(to_sun.x, to_sun.z)
+	var drop := to_sun.y / flat_way.length() * cell
+	var way := flat_way / maxf(absf(flat_way.x), absf(flat_way.y))
+	drop *= way.length()
+	var shadow := heights.duplicate()
+	var image := Image.create_empty(columns, rows, false, Image.FORMAT_RGH)
+	for i in rows:
+		var y := i if way.y < 0.0 else rows - 1 - i
+		for j in columns:
+			var x := j if way.x < 0.0 else columns - 1 - j
+			var from := Vector2(x, y) + way
+			if from.x >= 0.0 and from.y >= 0.0 and from.x < columns - 1 and from.y < rows - 1:
+				# Луч проходит между двумя соседями, берём их смесь
+				var a := Vector2i(from.floor())
+				var k := from - Vector2(a)
+				var b := a + (Vector2i(1, 0) if k.x > 0.0 else Vector2i(0, 1))
+				var above := lerpf(shadow[a.y * columns + a.x], shadow[b.y * columns + b.x], maxf(k.x, k.y))
+				shadow[y * columns + x] = maxf(heights[y * columns + x], above - drop)
+			var p := area.position + Vector2(x, y) * cell
+			image.set_pixel(x, y, Color(shadow[y * columns + x], lerpf(0.26, 1.0, smoothstep(0.2, 3.5, flat.call(p))), 0))
+	return ImageTexture.create_from_image(image)
+
+
 ## Карта высот для шейдера земли. r: высота в метрах, g: оттенок травы.
 ## flat(точка) отвечает, сколько метров до ближайшей дороги или площадки: рядом с ними ровно.
 static func relief(area: Rect2, cell: float, flat: Callable, noise: FastNoiseLite) -> ImageTexture:
@@ -93,7 +121,7 @@ static func relief(area: Rect2, cell: float, flat: Callable, noise: FastNoiseLit
 
 static func height(p: Vector2, flat: Callable, noise: FastNoiseLite) -> float:
 	var away := smoothstep(1.0, 5.0, flat.call(p))
-	return away * (0.12 + 2.4 * maxf(0.0, noise.get_noise_2d(p.x, p.y) + 0.12))
+	return away * (0.12 + 4.2 * maxf(0.0, noise.get_noise_2d(p.x, p.y) + 0.12))
 
 
 ## Дорога: лента вдоль кривой с неровным краем и камешками по бокам.
@@ -188,7 +216,6 @@ static func flower(variant: int) -> Mesh:
 ## Скала со снегом на вершине.
 static func crag(variant: int) -> Mesh:
 	var s := Shape.new(700 + variant)
-	s.snow_from = 1.35
 	for i in s.rng.randi_range(2, 4):
 		var tall := s.rng.randf_range(1.1, 2.5) if i > 0 else 2.6
 		var wide := tall * s.rng.randf_range(0.36, 0.46)

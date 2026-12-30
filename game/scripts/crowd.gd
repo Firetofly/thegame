@@ -36,5 +36,9 @@ func put(where: Transform3D, data := Color.WHITE) -> void:
 	_used += 1
 
 
+func count() -> int:
+	return _used
+
+
 func end() -> void:
 	multimesh.visible_instance_count = _used

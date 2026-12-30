@@ -7,6 +7,7 @@ const STEP := 1.0 / 60.0
 var battle: Battle
 var paused := false
 var fast := false
+var rich := true ## красивая графика; на слабой видеокарте игрок переключит на простую
 var _clock := 0.0
 
 @onready var _field: Node3D = $Field
@@ -22,6 +23,7 @@ func _ready() -> void:
 	_hud.pause_pressed.connect(_toggle_pause)
 	_hud.speed_pressed.connect(func() -> void: fast = not fast)
 	_hud.restart_pressed.connect(start)
+	_hud.quality_pressed.connect(_toggle_quality)
 	_hud.preview_changed.connect(func(kind: String) -> void: _field.preview_kind = kind)
 	start()
 
@@ -49,7 +51,8 @@ func _process(dt: float) -> void:
 			_clock -= STEP
 			battle.step(STEP)
 		_field.advance(minf(dt, 0.1) * speed)
-	_hud.refresh(paused, fast)
+	_field.set_flow(0.0 if paused else (2.0 if fast else 1.0))
+	_hud.refresh(paused, fast, rich)
 
 
 func _notification(what: int) -> void:
@@ -79,6 +82,12 @@ func _on_key(key: Key) -> void:
 		KEY_SPACE: _toggle_pause()
 		KEY_F: fast = not fast
 		KEY_N: battle.call_wave()
+		KEY_G: _toggle_quality()
+
+
+func _toggle_quality() -> void:
+	rich = not rich
+	_field.set_rich(rich)
 
 
 func _toggle_pause() -> void:

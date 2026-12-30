@@ -51,13 +51,19 @@ func _make_studio() -> SubViewport:
 				node.position.y = model.top_y
 				node.rotation.y = -0.6
 			studio.add_child(node)
+			if part == "top" and model.has("arm"):
+				var arm := MeshInstance3D.new()
+				arm.mesh = model.arm
+				arm.position = model.arm_at
+				arm.rotation.z = 0.35
+				node.add_child(arm)
 	else:
 		var node := MeshInstance3D.new()
 		node.mesh = Enemies.build(kind, 1)
 		node.rotation.y = -0.9
 		studio.add_child(node)
-		middle = 0.45
-		span = 1.7 if kind == "tank" else 1.4
+		middle = 0.75 if kind == "troll" else 0.55
+		span = 2.2 if kind == "troll" else 1.5
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = span
@@ -66,7 +72,7 @@ func _make_studio() -> SubViewport:
 	studio.add_child(camera)
 	studio.add_child(World.sun(false))
 	camera.environment = World.air()
-	camera.environment.ambient_light_energy = 0.6
+	camera.environment.ambient_light_energy = 0.9
 	return studio
 
 

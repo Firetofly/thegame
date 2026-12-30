@@ -1,27 +1,27 @@
 extends RefCounted
-## Цвета игры в одном месте.
+## Цвета игры в одном месте: горная осень на закате.
 
-const INK := Color("213040")
-const PAPER := Color("f7efdf")
-const MUTED := Color("a9b8c4")
-const COIN := Color("f2b632")
-const HEART := Color("e2505f")
-const GOOD := Color("4f9d69")
+const INK := Color("2b2622")
+const PAPER := Color("f4e8d0")
+const MUTED := Color("c2b49e")
+const COIN := Color("e9b03a")
+const HEART := Color("c8483f")
+const GOOD := Color("5b8a4c")
 
-const GRASS := Color("8db66b")
-const GRASS_DARK := Color("7fa85f")
-const GRASS_LIGHT := Color("a1c67d")
-const ROAD := Color("e3c48f")
-const ROAD_EDGE := Color("b8925a")
-const STONE := Color("cfc7b4")
+const GRASS := Color("7d9152")
+const GRASS_DARK := Color("5f7a44")
+const GRASS_LIGHT := Color("96a95f")
+const ROAD := Color("c4a67a")
+const ROAD_EDGE := Color("93734b")
+const STONE := Color("b9b3a6")
 
 const TOWER := {
-	"archer": Color("d1495b"),
-	"frost": Color("3f9fcb"),
-	"cannon": Color("3d4b5c"),
+	"archer": Color("2f6b57"),
+	"rune": Color("4aa8d8"),
+	"catapult": Color("a8443a"),
 }
 const ENEMY := {
-	"normal": Color("7b4b94"),
-	"fast": Color("e86a24"),
-	"tank": Color("5a3e36"),
+	"goblin": Color("7f9a3c"),
+	"wolf": Color("6f6a68"),
+	"troll": Color("7c8478"),
 }

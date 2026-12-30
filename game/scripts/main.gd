@@ -72,8 +72,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_key(key: Key) -> void:
 	match key:
 		KEY_1: _build("archer")
-		KEY_2: _build("frost")
-		KEY_3: _build("cannon")
+		KEY_2: _build("rune")
+		KEY_3: _build("catapult")
 		KEY_E: _upgrade()
 		KEY_ESCAPE: _select(-1)
 		KEY_SPACE: _toggle_pause()

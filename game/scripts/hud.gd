@@ -13,7 +13,7 @@ signal preview_changed(kind: String)
 const Battle = preload("res://scripts/battle.gd")
 const Look = preload("res://scripts/look.gd")
 const Icon = preload("res://scripts/icon.gd")
-const KINDS: Array[String] = ["archer", "frost", "cannon"]
+const KINDS: Array[String] = ["archer", "rune", "catapult"]
 
 var _battle: Battle
 var _root: Control
@@ -139,7 +139,7 @@ func _fill_build_popup() -> void:
 		var kind := KINDS[i]
 		var data: Dictionary = _battle.rules.towers[kind]
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(150, 172)
+		button.custom_minimum_size = Vector2(166, 172)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(func() -> void: build_pressed.emit(kind))
 		button.mouse_entered.connect(func() -> void: preview_changed.emit(kind))
@@ -198,7 +198,7 @@ func _fill_tower_popup(slot: int) -> void:
 
 func show_result(won: bool) -> void:
 	close_popup()
-	_overlay_title.text = "Победа!" if won else "База разрушена"
+	_overlay_title.text = "Перевал удержан!" if won else "Застава пала"
 	if won:
 		_overlay_text.text = "Все волны отбиты. Осталось жизней: %d из %d." % [_battle.lives, int(_battle.rules.base_lives)]
 	else:
@@ -296,13 +296,13 @@ func _make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.default_font_size = 18
 	theme.set_stylebox("panel", "PanelContainer", _box(Look.INK, 12))
-	theme.set_stylebox("normal", "Button", _box(Color("34495e"), 8))
-	theme.set_stylebox("hover", "Button", _box(Color("44607a"), 8))
-	theme.set_stylebox("pressed", "Button", _box(Color("2a3b4c"), 8))
-	theme.set_stylebox("disabled", "Button", _box(Color("2a3a49"), 8))
+	theme.set_stylebox("normal", "Button", _box(Color("4b3f33"), 8))
+	theme.set_stylebox("hover", "Button", _box(Color("655442"), 8))
+	theme.set_stylebox("pressed", "Button", _box(Color("382f27"), 8))
+	theme.set_stylebox("disabled", "Button", _box(Color("3a332c"), 8))
 	theme.set_color("font_color", "Button", Look.PAPER)
 	theme.set_color("font_hover_color", "Button", Color.WHITE)
-	theme.set_color("font_disabled_color", "Button", Color("8596a3"))
+	theme.set_color("font_disabled_color", "Button", Color("9b8d7c"))
 	return theme
 
 

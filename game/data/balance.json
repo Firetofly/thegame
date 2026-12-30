@@ -7,16 +7,16 @@
   "health_growth_per_wave": 0.18,
   "towers": {
     "archer": {
-      "name": "Стрелок", "about": "Быстро бьёт одного",
+      "name": "Лучники", "about": "Быстро бьют одного",
       "cost": 50, "damage": 10, "cooldown": 0.55, "range": 150, "shot_speed": 620, "splash": 0
     },
-    "frost": {
-      "name": "Мороз", "about": "Замедляет группу",
+    "rune": {
+      "name": "Рунный камень", "about": "Замедляет группу",
       "cost": 70, "damage": 4, "cooldown": 1.1, "range": 135, "shot_speed": 420, "splash": 55,
       "slow": 0.5, "slow_seconds": 1.8
     },
-    "cannon": {
-      "name": "Пушка", "about": "Бьёт группу, пробивает броню",
+    "catapult": {
+      "name": "Катапульта", "about": "Бьёт группу, пробивает броню",
       "cost": 90, "damage": 34, "cooldown": 1.7, "range": 160, "shot_speed": 330, "splash": 62
     }
   },
@@ -27,20 +27,20 @@
     "range_factor": 1.1
   },
   "enemies": {
-    "normal": { "name": "обычные", "health": 40, "speed": 80, "armor": 0, "reward": 7, "lives": 1, "radius": 15 },
-    "fast": { "name": "быстрые", "health": 26, "speed": 150, "armor": 0, "reward": 6, "lives": 1, "radius": 12 },
-    "tank": { "name": "толстые", "health": 170, "speed": 52, "armor": 6, "reward": 20, "lives": 3, "radius": 22 }
+    "goblin": { "name": "гоблины", "health": 40, "speed": 80, "armor": 0, "reward": 7, "lives": 1, "radius": 15 },
+    "wolf": { "name": "волки", "health": 26, "speed": 150, "armor": 0, "reward": 6, "lives": 1, "radius": 12 },
+    "troll": { "name": "тролли", "health": 170, "speed": 52, "armor": 6, "reward": 20, "lives": 3, "radius": 22 }
   },
   "waves": [
-    [ { "type": "normal", "count": 6, "gap": 1.3 } ],
-    [ { "type": "normal", "count": 10, "gap": 1.0 } ],
-    [ { "type": "fast", "count": 8, "gap": 0.8 } ],
-    [ { "type": "normal", "count": 8, "gap": 0.9 }, { "type": "tank", "count": 1, "gap": 1.0 } ],
-    [ { "type": "normal", "count": 16, "gap": 0.5 } ],
-    [ { "type": "fast", "count": 10, "gap": 0.6 }, { "type": "tank", "count": 2, "gap": 2.0 } ],
-    [ { "type": "normal", "count": 14, "gap": 0.6 }, { "type": "fast", "count": 8, "gap": 0.5 } ],
-    [ { "type": "tank", "count": 5, "gap": 1.8 } ],
-    [ { "type": "normal", "count": 16, "gap": 0.45 }, { "type": "fast", "count": 12, "gap": 0.4 } ],
-    [ { "type": "tank", "count": 4, "gap": 1.5 }, { "type": "normal", "count": 14, "gap": 0.4 }, { "type": "tank", "count": 4, "gap": 1.2 } ]
+    [ { "type": "goblin", "count": 6, "gap": 1.3 } ],
+    [ { "type": "goblin", "count": 10, "gap": 1.0 } ],
+    [ { "type": "wolf", "count": 8, "gap": 0.8 } ],
+    [ { "type": "goblin", "count": 8, "gap": 0.9 }, { "type": "troll", "count": 1, "gap": 1.0 } ],
+    [ { "type": "goblin", "count": 16, "gap": 0.5 } ],
+    [ { "type": "wolf", "count": 10, "gap": 0.6 }, { "type": "troll", "count": 2, "gap": 2.0 } ],
+    [ { "type": "goblin", "count": 14, "gap": 0.6 }, { "type": "wolf", "count": 8, "gap": 0.5 } ],
+    [ { "type": "troll", "count": 5, "gap": 1.8 } ],
+    [ { "type": "goblin", "count": 16, "gap": 0.45 }, { "type": "wolf", "count": 12, "gap": 0.4 } ],
+    [ { "type": "troll", "count": 4, "gap": 1.5 }, { "type": "goblin", "count": 14, "gap": 0.4 }, { "type": "troll", "count": 4, "gap": 1.2 } ]
   ]
 }

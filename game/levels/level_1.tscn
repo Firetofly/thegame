@@ -1,0 +1,53 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="Curve2D" id="road"]
+_data = {
+"points": PackedVector2Array(0, 0, 0, 0, -40, 170, 0, 0, 24.85, -0, 375, 170, -0, -24.85, 0, 0, 420, 215, 0, 0, -0, 24.85, 420, 315, 24.85, -0, 0, 0, 375, 360, 0, 0, -24.85, -0, 215, 360, -0, -24.85, 0, 0, 170, 405, 0, 0, -0, 24.85, 170, 525, -24.85, -0, 0, 0, 215, 570, 0, 0, 24.85, -0, 595, 570, -0, 24.85, 0, 0, 640, 525, 0, 0, -0, -24.85, 640, 245, -24.85, -0, 0, 0, 685, 200, 0, 0, 24.85, -0, 835, 200, -0, -24.85, 0, 0, 880, 245, 0, 0, -0, 24.85, 880, 435, -24.85, -0, 0, 0, 925, 480, 0, 0, 0, 0, 1190, 480)
+}
+point_count = 18
+
+[node name="Level1" type="Node2D"]
+
+[node name="Road" type="Path2D" parent="."]
+curve = SubResource("road")
+
+[node name="Slots" type="Node2D" parent="."]
+
+[node name="Slot1" type="Marker2D" parent="Slots"]
+position = Vector2(300, 265)
+
+[node name="Slot2" type="Marker2D" parent="Slots"]
+position = Vector2(510, 270)
+
+[node name="Slot3" type="Marker2D" parent="Slots"]
+position = Vector2(90, 265)
+
+[node name="Slot4" type="Marker2D" parent="Slots"]
+position = Vector2(270, 465)
+
+[node name="Slot5" type="Marker2D" parent="Slots"]
+position = Vector2(400, 465)
+
+[node name="Slot6" type="Marker2D" parent="Slots"]
+position = Vector2(545, 470)
+
+[node name="Slot7" type="Marker2D" parent="Slots"]
+position = Vector2(735, 300)
+
+[node name="Slot8" type="Marker2D" parent="Slots"]
+position = Vector2(760, 420)
+
+[node name="Slot9" type="Marker2D" parent="Slots"]
+position = Vector2(735, 110)
+
+[node name="Slot10" type="Marker2D" parent="Slots"]
+position = Vector2(970, 385)
+
+[node name="Slot11" type="Marker2D" parent="Slots"]
+position = Vector2(1000, 575)
+
+[node name="Slot12" type="Marker2D" parent="Slots"]
+position = Vector2(960, 180)
+
+[node name="Slot13" type="Marker2D" parent="Slots"]
+position = Vector2(545, 662)

@@ -1,0 +1,113 @@
+extends Node2D
+## Связывает правила боя, картинку и кнопки. Здесь же мышь и клавиши.
+
+const Battle = preload("res://scripts/battle.gd")
+const STEP := 1.0 / 60.0
+
+var battle: Battle
+var paused := false
+var fast := false
+var _clock := 0.0
+
+@onready var _field: Node2D = $Field
+@onready var _hud: CanvasLayer = $Hud
+
+
+func _ready() -> void:
+	$Level.hide()
+	_hud.build_pressed.connect(_build)
+	_hud.upgrade_pressed.connect(_upgrade)
+	_hud.sell_pressed.connect(_sell)
+	_hud.wave_pressed.connect(func() -> void: battle.call_wave())
+	_hud.pause_pressed.connect(_toggle_pause)
+	_hud.speed_pressed.connect(func() -> void: fast = not fast)
+	_hud.restart_pressed.connect(start)
+	_hud.preview_changed.connect(func(kind: String) -> void: _field.preview_kind = kind)
+	start()
+
+
+func start() -> void:
+	var slots := PackedVector2Array()
+	for marker: Node2D in $Level/Slots.get_children():
+		slots.append(marker.position)
+	battle = Battle.new(Battle.load_rules(), $Level/Road.curve, slots)
+	battle.finished.connect(func(won: bool) -> void:
+		_select(-1)
+		_hud.show_result(won))
+	paused = false
+	_clock = 0.0
+	_field.setup(battle)
+	_hud.setup(battle)
+
+
+func _process(dt: float) -> void:
+	if not paused:
+		var speed := 2.0 if fast else 1.0
+		# После подвисания не проматываем бой рывком
+		_clock += minf(dt, 0.1) * speed
+		while _clock >= STEP:
+			_clock -= STEP
+			battle.step(STEP)
+		_field.advance(minf(dt, 0.1) * speed)
+	_hud.refresh(paused, fast)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and battle != null and battle.state == Battle.State.RUNNING:
+		paused = true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_field.hovered_slot = _field.slot_at(event.position)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_select(_field.slot_at(event.position))
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_select(-1)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_on_key(event.physical_keycode)
+
+
+func _on_key(key: Key) -> void:
+	match key:
+		KEY_1: _build("archer")
+		KEY_2: _build("frost")
+		KEY_3: _build("cannon")
+		KEY_E: _upgrade()
+		KEY_ESCAPE: _select(-1)
+		KEY_SPACE: _toggle_pause()
+		KEY_F: fast = not fast
+		KEY_N: battle.call_wave()
+
+
+func _toggle_pause() -> void:
+	if not battle.is_over():
+		paused = not paused
+
+
+func _select(slot: int) -> void:
+	if battle.is_over():
+		slot = -1
+	_field.selected_slot = slot
+	if slot >= 0:
+		_hud.open_popup(slot)
+	else:
+		_hud.close_popup()
+
+
+func _build(kind: String) -> void:
+	if _field.selected_slot >= 0 and battle.build(_field.selected_slot, kind):
+		_select(-1)
+
+
+func _upgrade() -> void:
+	var slot: int = _field.selected_slot
+	if battle.towers.has(slot) and battle.upgrade(slot):
+		_select(slot)
+
+
+func _sell() -> void:
+	if battle.towers.has(_field.selected_slot):
+		battle.sell(_field.selected_slot)
+		_select(-1)

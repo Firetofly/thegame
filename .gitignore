@@ -16,4 +16,7 @@ CLAUDE.local.md
 *.p12
 *.mobileprovision
 
-# Папки сборки добавить после выбора движка
+
+# Godot: кэш и готовые сборки
+.godot/
+build/

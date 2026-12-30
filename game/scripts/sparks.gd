@@ -10,7 +10,7 @@ var speed := 1.0: ## 0 на паузе, 2 при ускорении
 		speed = value
 		for item in _all:
 			item.speed_scale = value
-var rich := true: ## листья и пылинки, отключаются на простой графике
+var rich := true: ## дождь и искры в воздухе, отключаются на простой графике
 	set(value):
 		rich = value
 		for item in _ambient:
@@ -21,13 +21,13 @@ var _pool: Array[GPUParticles3D] = []
 var _next := 0
 
 
-func _init(area: AABB, torches: Array[Vector3]) -> void:
+func _init(area: AABB, vents: Array[Vector3]) -> void:
 	for i in POOL:
 		_pool.append(_make_burst())
-	_ambient.append(_make_leaves(area))
+	_ambient.append(_make_rain(area))
 	_ambient.append(_make_motes(area))
-	for at in torches:
-		_make_fire(at)
+	for at in vents:
+		_make_stream(at)
 
 
 ## Осколки разлетаются из точки.
@@ -80,30 +80,26 @@ func _make_burst() -> GPUParticles3D:
 	return item
 
 
-func _make_leaves(area: AABB) -> GPUParticles3D:
-	var leaf := QuadMesh.new()
-	leaf.size = Vector2(0.17, 0.11)
+func _make_rain(area: AABB) -> GPUParticles3D:
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.012, 0.55, 0.012)
 	var skin := StandardMaterial3D.new()
-	skin.vertex_color_use_as_albedo = true
-	skin.vertex_color_is_srgb = true
-	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
-	skin.roughness = 0.8
-	leaf.material = skin
-	var rule := _drift(area)
-	rule.direction = Vector3(1, -0.4, 0.3)
-	rule.initial_velocity_min = 0.5
-	rule.initial_velocity_max = 1.1
-	rule.gravity = Vector3(0.05, -0.1, 0)
-	rule.particle_flag_rotate_y = true
-	rule.angular_velocity_min = -160.0
-	rule.angular_velocity_max = 160.0
-	var tones := Gradient.new()
-	tones.colors = PackedColorArray([Color("d9822b"), Color("e3b23c"), Color("a8452a")])
-	tones.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = tones
-	rule.color_initial_ramp = ramp
-	return _begin(_add(150, 9.0, leaf, rule, area.grow(6.0)))
+	skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	skin.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	skin.albedo_color = Color(0.5, 0.62, 0.95, 0.2)
+	skin.render_priority = 2
+	drop.material = skin
+	var rule := ParticleProcessMaterial.new()
+	rule.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	rule.emission_box_extents = Vector3(area.size.x / 2.0 + 3.0, 1.0, area.size.z / 2.0 + 3.0)
+	rule.emission_shape_offset = Vector3(area.get_center().x, 13.0, area.get_center().z)
+	rule.direction = Vector3(-0.05, -1, 0)
+	rule.spread = 0.5
+	rule.initial_velocity_min = 13.0
+	rule.initial_velocity_max = 16.0
+	rule.gravity = Vector3.ZERO
+	return _begin(_add(1100, 1.0, drop, rule, area.grow(14.0)))
 
 
 func _make_motes(area: AABB) -> GPUParticles3D:
@@ -112,14 +108,15 @@ func _make_motes(area: AABB) -> GPUParticles3D:
 	rule.initial_velocity_min = 0.1
 	rule.initial_velocity_max = 0.35
 	rule.gravity = Vector3.ZERO
-	rule.color = Color(1.0, 0.86, 0.55, 0.8)
-	return _begin(_add(170, 7.0, _glow_quad(0.09), rule, area.grow(4.0)))
+	rule.color = Color(0.35, 0.95, 1.0, 0.55)
+	return _begin(_add(140, 7.0, _glow_quad(0.08), rule, area.grow(4.0)))
 
 
-func _make_fire(at: Vector3) -> void:
+## Поток данных, который поднимается над сервером.
+func _make_stream(at: Vector3) -> void:
 	var rule := ParticleProcessMaterial.new()
 	rule.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	rule.emission_sphere_radius = 0.06
+	rule.emission_sphere_radius = 0.3
 	rule.direction = Vector3.UP
 	rule.spread = 14.0
 	rule.initial_velocity_min = 0.5
@@ -127,12 +124,12 @@ func _make_fire(at: Vector3) -> void:
 	rule.gravity = Vector3(0.25, 0.7, 0)
 	rule.scale_curve = _curve([0.6, 1.0, 0.0])
 	var tones := Gradient.new()
-	tones.colors = PackedColorArray([Color(1.0, 0.85, 0.4, 0.9), Color(1.0, 0.42, 0.1, 0.8), Color(0.6, 0.1, 0.05, 0.0)])
+	tones.colors = PackedColorArray([Color(0.5, 1.0, 0.95, 0.8), Color(0.1, 0.7, 0.9, 0.6), Color(0.4, 0.1, 0.8, 0.0)])
 	tones.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = tones
 	rule.color_ramp = ramp
-	_begin(_add(26, 0.8, _glow_quad(0.34), rule, AABB(Vector3(-1, -1, -1), Vector3(2, 4, 2)))).position = at
+	_begin(_add(40, 1.4, _glow_quad(0.16), rule, AABB(Vector3(-1, -1, -1), Vector3(2, 4, 2)))).position = at
 
 
 func _begin(item: GPUParticles3D) -> GPUParticles3D:

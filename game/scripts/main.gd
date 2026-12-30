@@ -81,10 +81,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_key(key: Key) -> void:
+	if _hud.intro_open():
+		if key == KEY_SPACE or key == KEY_ENTER:
+			_hud.close_intro()
+		return
 	match key:
-		KEY_1: _build("archer")
-		KEY_2: _build("rune")
-		KEY_3: _build("catapult")
+		KEY_1: _build("gunner")
+		KEY_2: _build("emp")
+		KEY_3: _build("mortar")
 		KEY_E: _upgrade()
 		KEY_ESCAPE: _select(-1)
 		KEY_SPACE: _toggle_pause()

@@ -1,7 +1,10 @@
 shader_type spatial;
-// Башни, замок, снаряды и осколки: обычный PBR, движется только ткань.
+// Башни, ядро, снаряды и осколки: обычный PBR, движется только ткань.
 #include "res://shaders/common.gdshaderinc"
 #include "res://shaders/pbr.gdshaderinc"
+#include "res://shaders/neon.gdshaderinc"
+
+varying vec3 world;
 
 void vertex() {
 	// Ткань полощется: CUSTOM0.y растёт от древка к свободному краю
@@ -11,6 +14,7 @@ void vertex() {
 		VERTEX += NORMAL * sign(NORMAL.z + NORMAL.x * 0.01) * wave * CUSTOM0.y * 0.07;
 		VERTEX.y -= CUSTOM0.y * CUSTOM0.y * 0.05;
 	}
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	model_pos = VERTEX;
 	model_normal = NORMAL;
 	to_view = MODELVIEW_NORMAL_MATRIX;
@@ -26,5 +30,5 @@ void fragment() {
 	METALLIC = UV.x;
 	ROUGHNESS = clamp(UV.y + (0.5 - p.w) * 0.3, 0.05, 1.0);
 	SPECULAR = 0.5;
-	EMISSION = COLOR.rgb * (1.0 - COLOR.a);
+	EMISSION = COLOR.rgb * (1.0 - COLOR.a) * 1.6 + ALBEDO * neon_on(world) * 1.2;
 }

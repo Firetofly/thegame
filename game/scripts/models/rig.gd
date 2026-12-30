@@ -94,7 +94,8 @@ func clip(title: String, frames: int, pose: Callable) -> void:
 		_rows.append(row)
 
 
-func finish(flash := Color.WHITE) -> void:
+## flash: цвет вспышки от удара, rim: цвет кромки. По кромке видно, свой это или враг.
+func finish(flash := Color.WHITE, rim := Color("66ffe6")) -> void:
 	var data := PackedFloat32Array()
 	for row in _rows:
 		data.append_array(row)
@@ -103,6 +104,7 @@ func finish(flash := Color.WHITE) -> void:
 	material.shader = preload("res://shaders/rig.gdshader")
 	material.set_shader_parameter("bones", ImageTexture.create_from_image(image))
 	material.set_shader_parameter("flash_color", flash)
+	material.set_shader_parameter("rim_color", rim)
 	Shape.add_patterns(material)
 	_rows.clear()
 

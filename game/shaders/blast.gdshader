@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
-// Raymarching внутри шара: клубы пыли от камня или морозное облако от руны.
+// Raymarching внутри шара: огонь и дым от снаряда или облако разрядов от катушки.
 uniform sampler2D detail_grain : filter_linear_mipmap, repeat_enable;
 uniform vec3 hot : source_color;
 uniform vec3 cold : source_color;

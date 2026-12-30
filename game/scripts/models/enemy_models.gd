@@ -6,15 +6,15 @@ const Shape = preload("res://scripts/models/shape.gd")
 const Rig = preload("res://scripts/models/rig.gd")
 const Look = preload("res://scripts/look.gd")
 const VARIANTS := 6
-const SIZE := { "goblin": 1.25, "wolf": 1.2, "troll": 1.05 }
+const SIZE := { "cyborg": 1.25, "hound": 1.2, "walker": 1.05 }
 ## Метров дороги за один цикл шагов. Менять вместе с длиной шага ниже, иначе ноги скользят.
-const CYCLE := { "goblin": 1.3, "wolf": 2.1, "troll": 1.25 }
-const FALLS := { "goblin": ["back", "front"], "wolf": ["side"], "troll": ["front"] }
-const FALL_SECONDS := { "goblin": 0.75, "wolf": 0.7, "troll": 1.2 }
-const BONE := Color("e6d9bd")
-const IRON := Color("8d8f92")
-const LEATHER := Color("6b4a32")
-const WOOD := Color("7a5638")
+const CYCLE := { "cyborg": 1.3, "hound": 2.1, "walker": 1.25 }
+const FALLS := { "cyborg": ["back", "front"], "hound": ["side"], "walker": ["front"] }
+const FALL_SECONDS := { "cyborg": 0.75, "hound": 0.7, "walker": 1.2 }
+const DARK := Color("3c4564")
+const STEEL := Color("8e97ad")
+const RUBBER := Color("262d45")
+const GLOW := Look.RED ## глаза и огни врагов
 
 static var _rigs := {}
 
@@ -23,10 +23,10 @@ static func rig(kind: String) -> Rig:
 	if not _rigs.has(kind):
 		var r := Rig.new()
 		match kind:
-			"wolf": _wolf_moves(r)
-			"troll": _troll_moves(r)
-			_: _goblin_moves(r)
-		r.finish(Color("ffd9b0"))
+			"hound": _hound_moves(r)
+			"walker": _walker_moves(r)
+			_: _cyborg_moves(r)
+		r.finish(Color("ffd9b0"), Color("ff6a6a"))
 		_rigs[kind] = r
 	return _rigs[kind]
 
@@ -36,9 +36,9 @@ static func build(kind: String, variant: int) -> Mesh:
 	var color: Color = Look.ENEMY[kind]
 	color = Color.from_hsv(fposmod(color.h + s.rng.randf_range(-0.03, 0.03), 1.0), color.s, clampf(color.v * s.rng.randf_range(0.85, 1.2), 0, 1))
 	match kind:
-		"wolf": _wolf(s, rig(kind), color)
-		"troll": _troll(s, rig(kind), color, variant)
-		_: _goblin(s, rig(kind), color, variant)
+		"hound": _hound(s, rig(kind), color)
+		"walker": _walker(s, rig(kind), color, variant)
+		_: _cyborg(s, rig(kind), color, variant)
 	return s.mesh()
 
 
@@ -68,9 +68,9 @@ static func _drop(t: float) -> float:
 	return 1.0 - 0.07 * sin(PI * (t - 0.6) / 0.4) * (1.0 - t) * 2.5
 
 
-# --- Гоблин ---
+# --- Киборг ---
 
-static func _goblin_moves(r: Rig) -> void:
+static func _cyborg_moves(r: Rig) -> void:
 	r.bone("hips", "", Vector3(0, 0.38, 0))
 	r.bone("chest", "hips", Vector3(0, 0.08, 0))
 	r.bone("head", "chest", Vector3(0.05, 0.34, 0))
@@ -98,7 +98,7 @@ static func _goblin_moves(r: Rig) -> void:
 			var foot := _step(t if side == "R" else t + 0.5, 0.4, 0.21, 0.17)
 			_leg(r, side, 0.18, Vector3(foot.x, 0.05 + foot.y, z * 0.1), foot.z)
 			r.turn("ear" + side, Vector3(z * (0.1 + 0.25 * cos(2.0 * TAU * (t - 0.32))), 0, 0.1 * sin(2.0 * a)))
-		# Правая рука держит оружие наготове, левая несёт щит и работает сильнее
+		# Правая рука держит оружие наготове, левая свободна и работает сильнее
 		r.turn("armR", Vector3(-0.35, 0, 0.1 - 0.55 * cos(a)))
 		r.turn("foreR", Vector3(0, 0, 1.5 - 0.25 * cos(a)))
 		r.face("handR", Vector3(0.15 * sin(a), 0, -0.35 - 0.25 * cos(a)))
@@ -137,165 +137,187 @@ static func _goblin_moves(r: Rig) -> void:
 			r.face("handR", Vector3(0.5 * k, 0.6 * k, lerpf(-0.3, way * 1.45, k))))
 
 
-static func _goblin(s: Shape, r: Rig, color: Color, variant: int) -> void:
-	var cloth := [LEATHER, Color("7d3b30"), Color("4f4a5c")][variant % 3] as Color
-	var pale := color.lightened(0.12)
+static func _cyborg(s: Shape, r: Rig, color: Color, variant: int) -> void:
+	var coat := [Color("39406a"), Color("6a2f4f"), Color("2f5a5c")][variant % 3] as Color
+	var plate := color.lightened(0.15)
 	for side: String in ["R", "L"]:
+		var z := 1.0 if side == "R" else -1.0
+		# Одна нога живая в штанине, другая механическая
+		var metal := side == "L" or variant % 2 == 0
 		s.bone = r.id("thigh" + side)
-		s.surface = Shape.CLOTH
+		s.surface = Shape.IRON if metal else Shape.CLOTH
 		s.move(0, 0, 0)
-		s.lathe([Vector2(0.05, -0.2), Vector2(0.085, -0.1), Vector2(0.09, 0.02), Vector2(0, 0.06)], 7, [cloth.darkened(0.3)])
+		s.lathe([Vector2(0.04, -0.2), Vector2(0.075, -0.1), Vector2(0.08, 0.02), Vector2(0, 0.06)], 7, [STEEL.darkened(0.2) if metal else DARK])
 		s.bone = r.id("shin" + side)
-		s.surface = Shape.SKIN
-		s.lathe([Vector2(0.04, -0.17), Vector2(0.065, -0.06), Vector2(0.055, 0.03), Vector2(0, 0.05)], 7, [LEATHER, color, color])
-		s.move(0.04, 0.0, 0)
-		s.ball(Vector3(0.04, 0.05, 0.05), IRON if variant % 2 == 0 else LEATHER, 0)
+		if metal:
+			for x: float in [-0.025, 0.03]:
+				s.move(x, -0.09, 0)
+				s.lathe([Vector2(0.018, -0.09), Vector2(0.018, 0.09)], 5, [STEEL])
+			s.surface = Shape.GLOSS
+			s.glow = 0.7
+			s.move(0.045, 0.0, 0)
+			s.ball(Vector3.ONE * 0.028, GLOW, 0)
+			s.glow = 0.0
+			s.surface = Shape.IRON
+		s.move(0, 0, 0)
+		s.lathe([Vector2(0.05, -0.18), Vector2(0.065, -0.06), Vector2(0.05, 0.03), Vector2(0, 0.05)], 6, [plate if metal else RUBBER])
 		s.bone = r.id("foot" + side)
-		s.surface = Shape.CLOTH
-		s.move(0.05, 0.0, 0)
-		s.box(Vector3(0.22, 0.09, 0.12), LEATHER.darkened(0.35), 0.75)
-		s.place(Vector3(0.16, 0.01, 0), Vector3(0, 0, -1.0))
-		s.lathe([Vector2(0.05, 0), Vector2(0, 0.11)], 5, [LEATHER.darkened(0.3)])
+		s.surface = Shape.TILE
+		s.move(0.04, 0.0, 0)
+		s.box(Vector3(0.21, 0.08, 0.11), RUBBER, 0.8)
+		s.surface = Shape.IRON
+		s.move(0.1, 0.02, 0)
+		s.box(Vector3(0.09, 0.06, 0.12), plate, 0.8)
+		s.bone = r.id("arm" + side)
+		s.surface = Shape.IRON
+		s.place(Vector3(0, 0.02, z * 0.02), Vector3(z * 0.45, 0, 0))
+		s.lathe([Vector2(0.1, -0.07), Vector2(0.105, 0.0), Vector2(0.06, 0.07), Vector2(0, 0.08)], 6, [plate, plate.lightened(0.1)])
+		s.move(0, 0, 0)
+		s.lathe([Vector2(0.035, -0.17), Vector2(0.05, -0.06), Vector2(0.045, 0.0)], 6, [RUBBER])
+		s.bone = r.id("fore" + side)
+		s.lathe([Vector2(0.045, -0.16), Vector2(0.055, -0.09), Vector2(0.035, 0.02), Vector2(0, 0.03)], 6, [STEEL, plate])
+		s.surface = Shape.GLOSS
+		s.glow = 0.7
+		s.move(0, -0.09, z * 0.052)
+		s.box(Vector3(0.02, 0.1, 0.012), GLOW)
+		s.glow = 0.0
+		s.surface = Shape.IRON
+		s.bone = r.id("hand" + side)
+		s.move(0, 0, 0)
+		s.ball(Vector3.ONE * 0.042, RUBBER.lightened(0.1), 1)
 	s.bone = r.id("hips")
 	s.surface = Shape.CLOTH
-	s.move(0, -0.06, 0)
-	s.lathe([Vector2(0.17, -0.05), Vector2(0.2, 0.06), Vector2(0.19, 0.16)], 9, [cloth.darkened(0.2)])
-	s.surface = Shape.IRON
-	s.place(Vector3(0.19, 0.04, 0), Vector3(0, 0, -PI / 2.0))
-	s.lathe([Vector2(0.06, 0), Vector2(0.05, 0.03), Vector2(0, 0.03)], 6, [Look.COIN.darkened(0.2)])
-	s.surface = Shape.CLOTH
-	s.move(0.05, 0.02, 0.18)
-	s.ball(Vector3(0.07, 0.08, 0.05), LEATHER, 1)
+	s.move(0, -0.05, 0)
+	s.lathe([Vector2(0.14, -0.05), Vector2(0.165, 0.06), Vector2(0.15, 0.15)], 8, [DARK, RUBBER])
+	for i in 4:
+		s.surface = Shape.TILE
+		s.place(Vector3(0.12, 0.02, (i - 1.5) * 0.08))
+		s.box(Vector3(0.06, 0.09, 0.06), coat.darkened(0.25))
+	# Полы плаща
 	s.bone = r.id("skirt")
-	for z: float in [-0.1, 0.0, 0.1]:
-		s.move(-0.01, -0.09, z)
-		s.box(Vector3(0.03, 0.2 - absf(z) * 0.5, 0.095), cloth.darkened(0.1 if z == 0.0 else 0.25), 1.1)
+	s.surface = Shape.CLOTH
+	for z: float in [-0.11, 0.0, 0.11]:
+		s.move(-0.02, -0.12, z)
+		s.box(Vector3(0.025, 0.3, 0.105), coat.darkened(0.15 if z == 0.0 else 0.3), 0.9)
 
 	s.bone = r.id("chest")
 	s.surface = Shape.CLOTH
 	s.move(0, 0, 0)
-	s.lathe([Vector2(0.18, -0.02), Vector2(0.2, 0.12), Vector2(0.215, 0.24), Vector2(0.15, 0.34), Vector2(0.07, 0.38)], 9, [cloth, cloth.lightened(0.08), cloth.lightened(0.05), cloth])
-	# Перевязь через плечо и заплечный мешок
-	s.surface = Shape.WOOD
-	s.place(Vector3(0.02, 0.16, 0), Vector3(0.65, 0, 0))
-	s.lathe([Vector2(0.222, -0.03), Vector2(0.222, 0.03)], 9, [LEATHER.darkened(0.25)])
-	if variant % 2 == 1:
-		s.surface = Shape.CLOTH
-		s.move(-0.22, 0.2, 0)
-		s.ball(Vector3(0.12, 0.15, 0.15), LEATHER.lightened(0.1), 1, 0.06)
-	else:
-		s.surface = Shape.IRON
-		s.place(Vector3(0.14, 0.2, 0), Vector3(0, 0, -PI / 2.0 - 0.1))
-		s.lathe([Vector2(0.14, 0), Vector2(0.11, 0.07), Vector2(0, 0.1)], 7, [IRON])
-	for side: String in ["R", "L"]:
-		var z := 1.0 if side == "R" else -1.0
-		s.bone = r.id("arm" + side)
-		s.surface = Shape.SKIN
-		s.move(0, 0, 0)
-		s.lathe([Vector2(0.04, -0.18), Vector2(0.055, -0.08), Vector2(0.06, 0.02), Vector2(0, 0.06)], 7, [color])
-		if side == "R" or variant % 2 == 0:
-			s.surface = Shape.IRON if variant % 2 == 0 else Shape.WOOD
-			s.place(Vector3(0, 0.0, z * 0.02), Vector3(z * 0.4, 0, 0))
-			s.lathe([Vector2(0.11, -0.05), Vector2(0.09, 0.04), Vector2(0, 0.09)], 7, [IRON if variant % 2 == 0 else LEATHER])
-			s.surface = Shape.HORN
-			s.move(0, 0.07, z * 0.03)
-			s.lathe([Vector2(0.025, 0), Vector2(0, 0.1)], 5, [BONE])
-		s.bone = r.id("fore" + side)
-		s.surface = Shape.SKIN
-		s.move(0, 0, 0)
-		s.lathe([Vector2(0.035, -0.16), Vector2(0.05, -0.08), Vector2(0.045, 0.02), Vector2(0, 0.04)], 7, [LEATHER, color, color])
-		s.bone = r.id("hand" + side)
-		s.ball(Vector3(0.055, 0.05, 0.05), pale, 1)
-		for i in 3:
-			s.place(Vector3(0.03, -0.02, (i - 1) * 0.03), Vector3(0, 0, -2.2))
-			s.lathe([Vector2(0.016, 0), Vector2(0, 0.07)], 4, [pale])
+	s.lathe([Vector2(0.14, -0.02), Vector2(0.17, 0.12), Vector2(0.2, 0.25), Vector2(0.13, 0.33), Vector2(0.06, 0.37)], 8, [coat, coat, coat.lightened(0.08), RUBBER])
+	s.surface = Shape.IRON
+	s.place(Vector3(0.1, 0.2, 0), Vector3(0, 0, -0.12))
+	s.box(Vector3(0.16, 0.2, 0.26), plate, 0.85)
+	s.surface = Shape.GLOSS
+	s.glow = 0.85
+	s.place(Vector3(0.185, 0.21, 0), Vector3(0, 0, -PI / 2.0 - 0.12))
+	s.lathe([Vector2(0.04, 0), Vector2(0.03, 0.02), Vector2(0, 0.02)], 6, [GLOW.lightened(0.15)])
+	s.glow = 0.0
+	# Ранец питания и трубки
+	s.surface = Shape.TILE
+	s.move(-0.19, 0.2, 0)
+	s.box(Vector3(0.12, 0.26, 0.24), DARK, 0.9)
+	s.surface = Shape.IRON
+	for z: float in [-0.07, 0.07]:
+		s.move(-0.21, 0.32, z)
+		s.lathe([Vector2(0.03, 0), Vector2(0.03, 0.12), Vector2(0, 0.12)], 6, [STEEL])
+	s.surface = Shape.GLOSS
+	s.glow = 0.8
+	s.move(-0.255, 0.2, 0)
+	s.box(Vector3(0.012, 0.16, 0.03), GLOW)
+	s.glow = 0.0
 
-	# Голова: длинный нос, клыки, брови, уши с кольцом
+	# Голова: гладкий шлем с узким горящим визором
 	s.bone = r.id("head")
-	s.surface = Shape.SKIN
-	s.move(0.03, 0.13, 0)
-	s.ball(Vector3(0.2, 0.18, 0.19), color, 1, 0.02)
-	s.move(0.12, 0.05, 0)
-	s.ball(Vector3(0.12, 0.08, 0.12), pale, 1)
-	s.place(Vector3(0.2, 0.12, 0), Vector3(0, 0, -1.95))
-	s.lathe([Vector2(0.055, 0), Vector2(0.04, 0.1), Vector2(0, s.rng.randf_range(0.18, 0.27))], 6, [color.darkened(0.05), color.darkened(0.15)])
-	for side: float in [-1.0, 1.0]:
-		s.place(Vector3(0.19, 0.225, side * 0.08), Vector3(side * 0.35, 0, 0.15))
-		s.box(Vector3(0.07, 0.035, 0.11), color.darkened(0.3))
-	_eyes(s, Vector3(0.18, 0.17, 0.085), 0.048, Color("ffd84a"))
-	s.bone = r.id("jaw")
-	s.surface = Shape.SKIN
-	s.move(0.06, -0.05, 0)
-	s.box(Vector3(0.17, 0.05, 0.17), color.darkened(0.12), 0.85)
-	s.surface = Shape.HORN
-	for side: float in [-1.0, 1.0]:
-		s.move(0.12, -0.03, side * 0.055)
-		s.lathe([Vector2(0.018, 0), Vector2(0, 0.075)], 4, [BONE])
-	var ear := s.rng.randf_range(0.26, 0.38)
+	s.surface = Shape.SKIN if variant % 3 == 1 else Shape.TILE
+	s.move(0.01, 0.1, 0)
+	s.ball(Vector3(0.125, 0.14, 0.115), Color("c99b83") if variant % 3 == 1 else plate.darkened(0.1), 1)
+	s.surface = Shape.IRON
+	s.move(0.05, 0.03, 0)
+	s.box(Vector3(0.15, 0.09, 0.15), STEEL.darkened(0.3), 1.15)
+	s.surface = Shape.GLOSS
+	s.move(0.075, 0.125, 0)
+	s.box(Vector3(0.12, 0.07, 0.2), RUBBER)
+	s.glow = 0.95
+	s.move(0.137, 0.125, 0)
+	s.box(Vector3(0.012, 0.03, 0.17), GLOW.lightened(0.1))
+	s.glow = 0.0
+	match variant % 3:
+		0: # глухой шлем с гребнем
+			s.surface = Shape.IRON
+			s.place(Vector3(-0.02, 0.2, 0), Vector3(0, 0, 0.25))
+			s.box(Vector3(0.24, 0.07, 0.035), plate.lightened(0.1))
+		1: # светящийся ирокез
+			s.surface = Shape.LEAF
+			s.glow = 0.45
+			for i in 6:
+				s.place(Vector3(0.09 - i * 0.042, 0.215 - i * i * 0.004, 0), Vector3(0, 0, -0.1 + i * 0.25))
+				s.lathe([Vector2(0.028, 0), Vector2(0, 0.15)], 4, [Look.PINK])
+			s.glow = 0.0
+		_: # капюшон
+			s.surface = Shape.CLOTH
+			s.place(Vector3(-0.035, 0.08, 0), Vector3(0, 0, 0.35))
+			s.lathe([Vector2(0.15, -0.06), Vector2(0.16, 0.05), Vector2(0.1, 0.16), Vector2(0, 0.24)], 8, [coat.darkened(0.2), coat, coat.darkened(0.1)])
+	# Кабели, которые болтаются на бегу
 	for side: String in ["R", "L"]:
 		var z := 1.0 if side == "R" else -1.0
 		s.bone = r.id("ear" + side)
-		s.surface = Shape.SKIN
-		s.place(Vector3.ZERO, Vector3(z * 1.2, 0, 0.35), Vector3(0.6, 1, 1))
-		s.lathe([Vector2(0.07, 0), Vector2(0.075, ear * 0.35), Vector2(0, ear)], 5, [pale, color])
-	if variant % 2 == 0:
-		s.surface = Shape.GOLD
-		s.place(Vector3(0, -0.04, -0.13))
-		s.ball(Vector3.ONE * 0.03, Look.COIN, 0)
-	s.bone = r.id("head")
-	match variant % 3:
-		0: # железный шлем с наносником
-			s.surface = Shape.IRON
-			s.place(Vector3(0.0, 0.2, 0), Vector3(0, 0, 0.1))
-			s.lathe([Vector2(0.215, 0), Vector2(0.205, 0.04), Vector2(0.17, 0.11), Vector2(0.05, 0.18), Vector2(0, 0.3)], 9, [IRON.darkened(0.3), IRON, IRON, IRON.lightened(0.1)])
-			s.move(0.205, 0.17, 0)
-			s.box(Vector3(0.03, 0.12, 0.035), IRON.darkened(0.2))
-		1: # хохол
-			s.surface = Shape.LEAF
-			for i in 5:
-				s.place(Vector3(0.1 - i * 0.055, 0.29 - i * i * 0.008, 0), Vector3(0, 0, 0.2 + i * 0.25))
-				s.lathe([Vector2(0.035, 0), Vector2(0, 0.17)], 4, [Color("3c2f2a")])
-		_: # капюшон
-			s.surface = Shape.CLOTH
-			s.place(Vector3(-0.03, 0.15, 0), Vector3(0, 0, 0.35))
-			s.lathe([Vector2(0.21, -0.06), Vector2(0.215, 0.05), Vector2(0.12, 0.18), Vector2(0, 0.34)], 8, [cloth.darkened(0.15), cloth, cloth.darkened(0.1)])
+		s.surface = Shape.TILE
+		s.place(Vector3(-0.05, -0.05, -z * 0.06), Vector3(z * 0.15, 0, -0.4))
+		s.lathe([Vector2(0.012, -0.2), Vector2(0.014, 0.0)], 5, [RUBBER.lightened(0.15)])
+		s.glow = 0.7
+		s.ball(Vector3.ONE * 0.018, GLOW, 0)
+		s.glow = 0.0
 
 	s.bone = r.id("handR")
-	s.move(0, 0, 0.0)
+	s.move(0, 0, 0)
 	match variant % 3:
-		0: # копьё
-			s.lathe([Vector2(0.022, -0.4), Vector2(0.022, 0.5), Vector2(0.03, 0.5), Vector2(0.03, 0.56)], 5, [WOOD, WOOD, Color("9c4334")], [Shape.WOOD, Shape.WOOD, Shape.CLOTH])
+		0: # шоковое копьё
 			s.surface = Shape.IRON
-			s.place(Vector3(0, 0.56, 0), Vector3.ZERO, Vector3(1, 1, 0.4))
-			s.lathe([Vector2(0.02, 0), Vector2(0.075, 0.07), Vector2(0, 0.26)], 6, [IRON, IRON.lightened(0.2)])
-		1: # дубина с шипами
-			s.surface = Shape.WOOD
-			s.lathe([Vector2(0.028, -0.12), Vector2(0.035, 0.16), Vector2(0.09, 0.28), Vector2(0.085, 0.46), Vector2(0, 0.5)], 7, [WOOD.darkened(0.2), WOOD, WOOD, WOOD.lightened(0.2)])
+			s.lathe([Vector2(0.018, -0.35), Vector2(0.018, 0.4), Vector2(0.035, 0.42), Vector2(0.03, 0.5), Vector2(0, 0.5)], 6, [RUBBER.lightened(0.1), STEEL, STEEL])
+			s.surface = Shape.GLOSS
+			s.glow = 0.9
+			for x: float in [-0.03, 0.03]:
+				s.place(Vector3(x, 0.5, 0), Vector3(0, 0, -x * 4.0))
+				s.lathe([Vector2(0.012, 0), Vector2(0, 0.18)], 4, [GLOW.lightened(0.3)])
+			s.glow = 0.0
+		1: # энергоклинок
 			s.surface = Shape.IRON
-			for i in 7:
-				var a := i * 2.4
-				s.place(Vector3(cos(a) * 0.08, 0.27 + i * 0.026, sin(a) * 0.08), Vector3(0, -a, -PI / 2.0))
-				s.lathe([Vector2(0.018, 0), Vector2(0, 0.07)], 4, [IRON.lightened(0.15)])
-		_: # кривой тесак
-			s.surface = Shape.WOOD
-			s.lathe([Vector2(0.025, -0.1), Vector2(0.025, 0.07)], 5, [LEATHER])
+			s.lathe([Vector2(0.022, -0.09), Vector2(0.022, 0.08), Vector2(0.05, 0.09), Vector2(0, 0.1)], 6, [RUBBER.lightened(0.1), STEEL])
+			s.surface = Shape.GLOSS
+			s.glow = 0.9
+			s.move(0.01, 0.36, 0)
+			s.box(Vector3(0.05, 0.52, 0.014), Look.PINK.lightened(0.2), 0.5)
+			s.glow = 0.0
+		_: # короткий автомат стволом вверх
 			s.surface = Shape.IRON
-			s.move(0, 0.08, 0)
-			s.box(Vector3(0.14, 0.03, 0.06), IRON.darkened(0.2))
-			s.place(Vector3(0.015, 0.23, 0), Vector3(0, 0, -0.08))
-			s.box(Vector3(0.08, 0.3, 0.025), IRON.lightened(0.15), 1.5)
-			s.place(Vector3(0.06, 0.44, 0), Vector3(0, 0, -0.4))
-			s.box(Vector3(0.12, 0.17, 0.025), IRON.lightened(0.2), 0.15)
-	if variant % 3 != 1:
+			s.move(0.0, 0.1, 0)
+			s.box(Vector3(0.08, 0.3, 0.05), RUBBER.lightened(0.12))
+			s.move(0.0, 0.3, 0)
+			s.lathe([Vector2(0.018, -0.05), Vector2(0.018, 0.12), Vector2(0, 0.12)], 6, [STEEL])
+			s.place(Vector3(0.09, 0.08, 0), Vector3(0, 0, 0.3))
+			s.box(Vector3(0.12, 0.05, 0.035), STEEL.darkened(0.2))
+			s.surface = Shape.GLOSS
+			s.glow = 0.8
+			s.move(0.0, 0.12, 0.028)
+			s.box(Vector3(0.02, 0.2, 0.008), GLOW)
+			s.glow = 0.0
+	if variant % 3 == 0: # полицейский щит
 		s.bone = r.id("foreL")
-		s.place(Vector3(0.05, -0.1, -0.05), Vector3(-0.5, 0, -PI / 2.0))
-		s.lathe([Vector2(0.23, 0), Vector2(0.23, 0.035), Vector2(0.2, 0.05), Vector2(0.075, 0.06), Vector2(0.06, 0.1), Vector2(0, 0.13)], 10,
-			[IRON.darkened(0.2), IRON, cloth.lightened(0.15), IRON, IRON.lightened(0.1)], [Shape.IRON, Shape.IRON, Shape.WOOD, Shape.IRON])
+		s.surface = Shape.TILE
+		s.place(Vector3(0.09, -0.1, -0.05), Vector3(0, -0.3, -1.25))
+		s.box(Vector3(0.42, 0.025, 0.3), DARK.lightened(0.08), 0.95)
+		s.surface = Shape.GLOSS
+		s.glow = 0.8
+		for z: float in [-0.14, 0.14]:
+			s.place(Vector3(0.09, -0.1, -0.05), Vector3(0, -0.3, -1.25))
+			s.at *= Transform3D(Basis.IDENTITY, Vector3(0, 0.012, z))
+			s.box(Vector3(0.4, 0.012, 0.014), GLOW)
+		s.glow = 0.0
 
 
-# --- Волк ---
+# --- Гончая ---
 
-static func _wolf_moves(r: Rig) -> void:
+static func _hound_moves(r: Rig) -> void:
 	r.bone("rump", "", Vector3(-0.28, 0.54, 0))
 	r.bone("chest", "rump", Vector3(0.44, 0.02, 0))
 	r.bone("neck", "chest", Vector3(0.14, 0.08, 0))
@@ -362,108 +384,124 @@ static func _wolf_moves(r: Rig) -> void:
 			r.turn("shin" + side, Vector3(0, 0, 0.4 + 0.5 * kick)))
 
 
-static func _wolf(s: Shape, r: Rig, color: Color) -> void:
-	var dark := color.darkened(0.3)
-	var pale := color.lightened(0.25)
-	s.surface = Shape.LEAF
+static func _hound(s: Shape, r: Rig, color: Color) -> void:
+	var dark := RUBBER.lightened(0.06)
+	var plate := color.lightened(0.12)
+	# Корпус из двух блоков, между ними гибкий хребет
 	s.bone = r.id("rump")
-	s.move(0.02, 0, 0)
-	s.ball(Vector3(0.24, 0.17, 0.16), color, 1, 0.04)
-	s.move(0.2, 0.0, 0)
-	s.ball(Vector3(0.24, 0.16, 0.145), color, 1, 0.04)
-	s.move(0.16, -0.07, 0)
-	s.ball(Vector3(0.24, 0.11, 0.11), pale, 1, 0.03)
-	_fur(s, dark, 5, Vector3(-0.1, 0.13, 0), Vector3(0.09, 0.005, 0), 0.17)
+	s.surface = Shape.TILE
+	s.place(Vector3(-0.02, 0.0, 0), Vector3(0, 0, PI / 2.0))
+	s.lathe([Vector2(0.11, -0.16), Vector2(0.16, -0.06), Vector2(0.15, 0.08), Vector2(0.09, 0.17), Vector2(0, 0.18)], 6, [plate.darkened(0.15), plate, plate.darkened(0.1), dark])
+	s.surface = Shape.IRON
+	for i in 4:
+		s.place(Vector3(0.14 + i * 0.055, 0.02, 0), Vector3(0, 0, PI / 2.0))
+		s.lathe([Vector2(0.085, -0.018), Vector2(0.1, 0), Vector2(0.085, 0.018)], 6, [dark.lightened(0.1)])
+	s.surface = Shape.GLOSS
+	s.glow = 0.75
+	for side: float in [-1.0, 1.0]:
+		s.move(-0.02, 0.04, side * 0.147)
+		s.box(Vector3(0.2, 0.025, 0.012), GLOW)
+	s.glow = 0.0
 	s.bone = r.id("chest")
-	s.move(0, 0.0, 0)
-	s.ball(Vector3(0.23, 0.215, 0.185), color, 1, 0.05)
-	s.move(0.07, -0.08, 0)
-	s.ball(Vector3(0.17, 0.15, 0.13), pale, 1, 0.06)
-	_fur(s, dark, 4, Vector3(-0.14, 0.17, 0), Vector3(0.08, 0.01, 0), 0.24)
+	s.surface = Shape.TILE
+	s.place(Vector3(0.02, 0.0, 0), Vector3(0, 0, -PI / 2.0))
+	s.lathe([Vector2(0.12, -0.2), Vector2(0.19, -0.08), Vector2(0.18, 0.08), Vector2(0.09, 0.2), Vector2(0, 0.21)], 6, [plate.darkened(0.1), plate, plate.lightened(0.08), dark])
+	# Спинные пластины и блок питания
+	s.surface = Shape.IRON
+	for i in 4:
+		s.place(Vector3(0.12 - i * 0.1, 0.18, 0), Vector3(0, 0, 0.6))
+		s.box(Vector3(0.035, 0.16 - absf(i - 1.5) * 0.02, 0.09), STEEL.darkened(0.1), 0.35)
+	s.surface = Shape.GLOSS
+	s.glow = 0.9
+	s.place(Vector3(0.215, -0.03, 0), Vector3(0, 0, -PI / 2.0))
+	s.lathe([Vector2(0.05, 0), Vector2(0.035, 0.025), Vector2(0, 0.025)], 6, [GLOW.lightened(0.1)])
+	s.glow = 0.0
+	s.bone = r.id("neck")
+	s.surface = Shape.IRON
+	for i in 3:
+		s.place(Vector3(0.0 + i * 0.06, 0.0 + i * 0.035, 0), Vector3(0, 0, -1.05))
+		s.lathe([Vector2(0.08 - i * 0.008, -0.022), Vector2(0.095 - i * 0.008, 0), Vector2(0.08 - i * 0.008, 0.022)], 6, [dark.lightened(0.1)])
+	# Клиновидная голова: один сплошной визор вместо глаз
+	s.bone = r.id("head")
+	s.surface = Shape.TILE
+	s.place(Vector3(0.0, 0.03, 0), Vector3(0, 0, -PI / 2.0 - 0.08), Vector3(0.75, 1, 1))
+	s.lathe([Vector2(0.09, -0.1), Vector2(0.14, -0.02), Vector2(0.11, 0.14), Vector2(0.055, 0.3), Vector2(0, 0.31)], 6, [dark, plate, plate.lightened(0.1), STEEL])
+	s.surface = Shape.GLOSS
+	s.glow = 0.95
+	for side: float in [-1.0, 1.0]:
+		s.place(Vector3(0.1, 0.075, side * 0.075), Vector3(0, side * 0.35, -0.2))
+		s.box(Vector3(0.15, 0.03, 0.03), GLOW.lightened(0.1))
+	s.glow = 0.0
+	s.surface = Shape.IRON
 	for side: float in [-1.0, 1.0]:
 		for i in 3:
-			s.place(Vector3(-0.02 - i * 0.05, 0.06 - i * 0.05, side * 0.14), Vector3(side * 0.9, 0, 1.3))
-			s.lathe([Vector2(0.07, 0), Vector2(0, 0.2)], 4, [color.darkened(0.12)])
-	s.bone = r.id("neck")
-	s.place(Vector3(0.06, 0.03, 0), Vector3(0, 0, 0.45))
-	s.ball(Vector3(0.19, 0.16, 0.14), color.darkened(0.08), 1, 0.06)
-	_fur(s, dark, 4, Vector3(-0.06, 0.12, 0), Vector3(0.07, 0.03, 0), 0.22)
-	# Морда: лоб, скулы, нос, зубы
-	s.bone = r.id("head")
-	s.move(0.02, 0.02, 0)
-	s.ball(Vector3(0.15, 0.13, 0.135), color.lightened(0.06), 1, 0.02)
-	for side: float in [-1.0, 1.0]:
-		s.place(Vector3(-0.03, -0.03, side * 0.1), Vector3(side * 0.7, 0, 1.9))
-		s.lathe([Vector2(0.06, 0), Vector2(0, 0.17)], 4, [pale])
-	s.place(Vector3(0.12, 0.0, 0), Vector3(0, 0, -PI / 2.0 - 0.1), Vector3(0.8, 1, 1))
-	s.lathe([Vector2(0.085, 0), Vector2(0.06, 0.13), Vector2(0.045, 0.2), Vector2(0, 0.21)], 7, [color.lightened(0.12), pale, pale])
-	s.surface = Shape.GLOSS
-	s.move(0.33, 0.01, 0)
-	s.ball(Vector3(0.03, 0.028, 0.035), Look.INK, 1)
-	s.surface = Shape.HORN
-	for side: float in [-1.0, 1.0]:
-		for x: float in [0.2, 0.28]:
-			s.place(Vector3(x, -0.045, side * 0.038), Vector3(PI, 0, 0))
-			s.lathe([Vector2(0.013, 0), Vector2(0, 0.055)], 4, [BONE])
-		s.surface = Shape.LEAF
-		s.place(Vector3(0.12, 0.095, side * 0.07), Vector3(side * 0.3, 0, -0.2))
-		s.box(Vector3(0.1, 0.025, 0.05), dark)
-		s.surface = Shape.HORN
-	_eyes(s, Vector3(0.125, 0.06, 0.082), 0.032, Color("ffb52e"))
+			s.place(Vector3(0.14 + i * 0.05, -0.03, side * (0.06 - i * 0.012)), Vector3(PI, 0, 0))
+			s.lathe([Vector2(0.012, 0), Vector2(0, 0.05)], 4, [STEEL.lightened(0.3)])
 	s.bone = r.id("jaw")
-	s.surface = Shape.LEAF
-	s.place(Vector3(0.05, -0.02, 0), Vector3(0, 0, -PI / 2.0 - 0.05), Vector3(0.6, 1, 0.9))
-	s.lathe([Vector2(0.06, 0), Vector2(0.045, 0.13), Vector2(0, 0.2)], 6, [color.darkened(0.1), pale])
+	s.surface = Shape.IRON
+	s.place(Vector3(0.1, -0.03, 0), Vector3(0, 0, -PI / 2.0), Vector3(0.5, 1, 1))
+	s.lathe([Vector2(0.075, -0.1), Vector2(0.06, 0.06), Vector2(0.03, 0.15), Vector2(0, 0.15)], 6, [STEEL.darkened(0.25), STEEL.darkened(0.1)])
 	s.surface = Shape.GLOSS
-	s.move(0.13, 0.008, 0)
-	s.box(Vector3(0.14, 0.012, 0.045), Color("b34a4a"))
+	s.glow = 0.5
+	s.move(0.1, 0.004, 0)
+	s.box(Vector3(0.18, 0.012, 0.05), GLOW)
+	s.glow = 0.0
 	for side: String in ["R", "L"]:
 		var z := 1.0 if side == "R" else -1.0
-		s.surface = Shape.LEAF
+		# Уши-антенны
 		s.bone = r.id("ear" + side)
-		s.place(Vector3.ZERO, Vector3(z * 0.2, 0, 0), Vector3(0.55, 1, 1))
-		s.lathe([Vector2(0.055, -0.02), Vector2(0.05, 0.07), Vector2(0, 0.19)], 5, [color, dark])
-		for limb: Array in [["arm", "fore", 0.075, 0.05], ["thigh", "shin", 0.11, 0.055]]:
+		s.surface = Shape.IRON
+		s.place(Vector3(0, -0.02, 0), Vector3(z * 0.2, 0, 0.3), Vector3(1, 1, 0.4))
+		s.lathe([Vector2(0.04, 0), Vector2(0.03, 0.08), Vector2(0, 0.2)], 4, [plate, STEEL])
+		for limb: Array in [["arm", "fore", 0.065], ["thigh", "shin", 0.09]]:
 			s.bone = r.id(limb[0] + side)
-			s.move(0, 0, 0)
-			s.lathe([Vector2(0.045, -0.23), Vector2(limb[2], -0.08), Vector2(limb[2] * 0.95, 0.03), Vector2(0, 0.1)], 7, [color.darkened(0.12), color, color])
+			s.surface = Shape.IRON
+			s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+			s.lathe([Vector2(0, -0.06), Vector2(0.065, -0.05), Vector2(0.065, 0.05), Vector2(0, 0.06)], 8, [STEEL, dark.lightened(0.12), STEEL])
+			s.surface = Shape.TILE
+			s.move(0, -0.1, 0)
+			s.box(Vector3(limb[2] * 1.7, 0.2, 0.07), plate, 1.15)
 			s.bone = r.id(limb[1] + side)
-			s.lathe([Vector2(0.032, -0.23), Vector2(limb[3], -0.07), Vector2(0.045, 0.02), Vector2(0, 0.04)], 6, [color.darkened(0.2), color.darkened(0.12)])
+			s.surface = Shape.IRON
+			s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+			s.lathe([Vector2(0, -0.045), Vector2(0.042, -0.045), Vector2(0.042, 0.045), Vector2(0, 0.045)], 7, [STEEL])
+			for x: float in [-0.022, 0.022]: # поршни
+				s.move(x, -0.11, 0)
+				s.lathe([Vector2(0.014, -0.11), Vector2(0.014, 0.0), Vector2(0.02, 0.0), Vector2(0.02, 0.1)], 5, [STEEL.lightened(0.2), dark, dark.lightened(0.1)])
 		s.bone = r.id("foot" + side)
-		s.lathe([Vector2(0.036, -0.14), Vector2(0.032, 0.0), Vector2(0, 0.03)], 6, [dark])
-		_paw(s, Vector3(0.045, -0.15, 0), dark)
+		s.surface = Shape.IRON
+		s.move(0, 0, 0)
+		s.lathe([Vector2(0.02, -0.14), Vector2(0.035, 0.0), Vector2(0, 0.03)], 6, [STEEL.darkened(0.1)])
+		_paw(s, Vector3(0.035, -0.15, 0), dark)
 		s.bone = r.id("paw" + side)
-		_paw(s, Vector3(0.035, -0.02, 0), dark)
-	s.surface = Shape.LEAF
-	s.bone = r.id("tail")
-	s.place(Vector3(0.03, 0, 0), Vector3(0, 0, PI / 2.0))
-	s.lathe([Vector2(0.05, 0), Vector2(0.09, 0.14), Vector2(0.09, 0.24)], 6, [color.darkened(0.1)])
-	s.bone = r.id("tip")
-	s.place(Vector3(0.03, 0, 0), Vector3(0, 0, PI / 2.0))
-	s.lathe([Vector2(0.092, 0), Vector2(0.07, 0.12), Vector2(0, 0.32)], 6, [color.darkened(0.1), pale])
-
-
-## Клочья шерсти рядом вдоль хребта, наклонены назад.
-static func _fur(s: Shape, color: Color, count: int, from: Vector3, by: Vector3, tall: float) -> void:
-	for i in count:
-		for side: float in [-0.5, 0.0, 0.5]:
-			s.place(from + by * (i + absf(side) * 0.8) + Vector3(0, -absf(side) * 0.07, side * 0.12), Vector3(side * 1.1, 0, 1.05))
-			s.lathe([Vector2(0.055, -0.03), Vector2(0, tall * s.rng.randf_range(0.75, 1.1))], 4, [color.lightened(s.rng.randf_range(0.0, 0.12))])
+		_paw(s, Vector3(0.025, -0.02, 0), dark)
+	# Хвост: кабель с огоньком
+	for part: Array in [["tail", 4], ["tip", 5]]:
+		s.bone = r.id(part[0])
+		s.surface = Shape.IRON
+		for i in part[1]:
+			s.place(Vector3(0.01 - i * 0.052, 0, 0), Vector3(0, 0, PI / 2.0))
+			s.lathe([Vector2(0.024, -0.02), Vector2(0.032, 0), Vector2(0.024, 0.02)], 5, [dark.lightened(0.12)])
+	s.surface = Shape.GLOSS
+	s.glow = 0.95
+	s.move(-0.27, 0, 0)
+	s.ball(Vector3.ONE * 0.034, GLOW.lightened(0.15), 0)
+	s.glow = 0.0
 
 
 static func _paw(s: Shape, at: Vector3, color: Color) -> void:
+	s.surface = Shape.TILE
 	s.place(at)
-	s.box(Vector3(0.12, 0.055, 0.1), color, 0.75)
-	s.surface = Shape.HORN
-	for z: float in [-0.03, 0.0, 0.03]:
-		s.place(at + Vector3(0.055, -0.005, z), Vector3(0, 0, -1.9))
-		s.lathe([Vector2(0.012, 0), Vector2(0, 0.04)], 4, [BONE])
-	s.surface = Shape.LEAF
+	s.box(Vector3(0.1, 0.045, 0.08), color, 0.8)
+	s.surface = Shape.IRON
+	for z: float in [-0.028, 0.028]:
+		s.place(at + Vector3(0.045, -0.002, z), Vector3(0, 0, -1.75))
+		s.lathe([Vector2(0.015, 0), Vector2(0, 0.06)], 4, [STEEL.lightened(0.15)])
 
 
-# --- Тролль ---
+# --- Шагоход ---
 
-static func _troll_moves(r: Rig) -> void:
+static func _walker_moves(r: Rig) -> void:
 	r.bone("hips", "", Vector3(0, 0.6, 0))
 	r.bone("belly", "hips", Vector3(0.04, 0.16, 0))
 	r.bone("chest", "hips", Vector3(-0.02, 0.32, 0))
@@ -535,139 +573,168 @@ static func _troll_moves(r: Rig) -> void:
 		r.face("handR", Vector3(0.1, 0.5 * k, lerpf(0.75, -1.5, k))))
 
 
-static func _troll(s: Shape, r: Rig, color: Color, variant: int) -> void:
-	var dark := color.darkened(0.25)
-	var pale := color.lightened(0.1)
+static func _walker(s: Shape, r: Rig, color: Color, variant: int) -> void:
+	var paint := [Color("a8792f"), Color("7c8494"), Color("8a4038")][variant % 3] as Color # угнанная строительная, военная и пожарная техника
+	paint = paint.lerp(color, 0.25)
+	var dark := DARK.lightened(0.05)
 	for side: String in ["R", "L"]:
-		s.surface = Shape.STONE
 		s.bone = r.id("thigh" + side)
-		s.move(0, 0, 0)
-		s.lathe([Vector2(0.13, -0.26), Vector2(0.19, -0.1), Vector2(0.2, 0.05), Vector2(0, 0.15)], 8, [dark])
-		s.bone = r.id("shin" + side)
-		s.lathe([Vector2(0.13, -0.22), Vector2(0.17, -0.08), Vector2(0.13, 0.05), Vector2(0, 0.08)], 8, [dark, color])
 		s.surface = Shape.IRON
-		s.place(Vector3(0.12, 0.0, 0), Vector3(0, 0, -PI / 2.0))
-		s.lathe([Vector2(0.11, 0), Vector2(0.08, 0.05), Vector2(0, 0.09)], 7, [IRON.darkened(0.1)])
-		s.surface = Shape.STONE
+		s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		s.lathe([Vector2(0, -0.16), Vector2(0.15, -0.14), Vector2(0.15, 0.14), Vector2(0, 0.16)], 9, [STEEL, dark, STEEL])
+		s.surface = Shape.TILE
+		s.move(0, -0.14, 0)
+		s.box(Vector3(0.24, 0.26, 0.24), paint, 1.1)
+		s.bone = r.id("shin" + side)
+		s.surface = Shape.IRON
+		s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		s.lathe([Vector2(0, -0.14), Vector2(0.1, -0.14), Vector2(0.1, 0.14), Vector2(0, 0.14)], 8, [STEEL, dark])
+		for z: float in [-0.08, 0.08]:
+			s.move(-0.09, -0.1, z)
+			s.lathe([Vector2(0.025, -0.13), Vector2(0.025, 0.0), Vector2(0.04, 0.0), Vector2(0.04, 0.12)], 6, [STEEL.lightened(0.25), dark, dark])
+		s.surface = Shape.TILE
+		s.move(0.03, -0.13, 0)
+		s.box(Vector3(0.22, 0.24, 0.22), paint.darkened(0.12), 0.85)
 		s.bone = r.id("foot" + side)
-		s.move(0.07, -0.02, 0)
-		s.box(Vector3(0.4, 0.15, 0.3), dark, 0.75)
-		s.surface = Shape.HORN
-		for z: float in [-0.09, 0.0, 0.09]:
-			s.place(Vector3(0.25, -0.05, z), Vector3(0, 0, -1.75))
-			s.lathe([Vector2(0.045, 0), Vector2(0, 0.11)], 5, [BONE.darkened(0.2)])
+		s.surface = Shape.IRON
+		s.move(0.05, -0.02, 0)
+		s.box(Vector3(0.42, 0.13, 0.32), dark.lightened(0.05), 0.8)
+		for z: float in [-0.1, 0.1]:
+			s.place(Vector3(0.27, -0.04, z), Vector3(0, 0, -PI / 2.0))
+			s.box(Vector3(0.09, 0.1, 0.12), STEEL.darkened(0.15), 0.6)
 	s.bone = r.id("hips")
-	s.surface = Shape.STONE
-	s.move(0, 0.08, 0)
-	s.ball(Vector3(0.38, 0.28, 0.42), dark, 1, 0.04)
-	s.surface = Shape.WOOD
-	s.move(0, 0.05, 0)
-	s.lathe([Vector2(0.44, -0.07), Vector2(0.45, 0.07)], 10, [LEATHER])
 	s.surface = Shape.IRON
-	s.place(Vector3(0.43, 0.05, 0), Vector3(0, 0, -PI / 2.0))
-	s.lathe([Vector2(0.12, 0), Vector2(0.1, 0.05), Vector2(0.05, 0.05), Vector2(0, 0.09)], 8, [Look.COIN.darkened(0.25)])
+	s.move(0, 0.0, 0)
+	s.box(Vector3(0.36, 0.2, 0.5), dark, 1.1)
+	s.move(0, 0.12, 0)
+	s.lathe([Vector2(0.3, -0.04), Vector2(0.34, 0.02), Vector2(0.3, 0.08)], 10, [STEEL.darkened(0.2), STEEL])
 	s.bone = r.id("cloth")
-	s.surface = Shape.CLOTH
-	for z: float in [-0.12, 0.0, 0.12]:
-		s.move(0.1, -0.14, z)
-		s.box(Vector3(0.04, 0.28 - absf(z) * 0.6, 0.115), LEATHER.darkened(0.15 + absf(z)), 1.05)
-	s.bone = r.id("belly")
-	s.surface = Shape.STONE
-	s.move(0.02, 0, 0)
-	s.ball(Vector3(0.44, 0.34, 0.45), pale, 1, 0.03)
-
-	s.bone = r.id("chest")
-	s.move(0, 0.1, 0)
-	s.ball(Vector3(0.43, 0.38, 0.52), color, 1, 0.05)
-	s.move(-0.1, 0.28, 0)
-	s.ball(Vector3(0.34, 0.24, 0.42), color.darkened(0.06), 1, 0.06)
-	# На спине камни, мох и грибы
-	for i in 5:
-		s.surface = Shape.STONE
-		s.place(Vector3(-0.32 + (i % 2) * 0.12, 0.42 - absf(i - 2.0) * 0.06, (i - 2) * 0.15), Vector3((i - 2) * 0.3, 0, 0.5))
-		s.lathe([Vector2(0.1, -0.05), Vector2(0.08, 0.08), Vector2(0, 0.2)], 5, [Look.STONE.darkened(0.25), Look.STONE.darkened(0.1)])
-		s.surface = Shape.LEAF
-		s.move(s.rng.randf_range(-0.36, -0.05), s.rng.randf_range(0.4, 0.5), s.rng.randf_range(-0.3, 0.3))
-		s.ball(Vector3(0.17, 0.06, 0.15) * s.rng.randf_range(0.7, 1.2), Look.GRASS_DARK, 1, 0.12)
 	s.surface = Shape.TILE
-	for i in 3:
-		s.place(Vector3(-0.2, 0.47, 0.08 + i * 0.09), Vector3(0.2, 0, 0.3))
-		s.lathe([Vector2(0.02, 0), Vector2(0.02, 0.08), Vector2(0.055, 0.08), Vector2(0, 0.13)], 6, [BONE, BONE, Color("b8573a")])
-	# Нагрудник на цепях
+	s.move(-0.06, -0.08, 0)
+	s.box(Vector3(0.06, 0.26, 0.3), paint, 1.2)
+	s.bone = r.id("belly")
 	s.surface = Shape.IRON
-	s.place(Vector3(0.32, 0.14, 0), Vector3(0, 0, -PI / 2.0 - 0.15))
-	s.lathe([Vector2(0.33, 0), Vector2(0.31, 0.07), Vector2(0.24, 0.13), Vector2(0.09, 0.16), Vector2(0, 0.24)], 9, [IRON.darkened(0.25), IRON, IRON, IRON.lightened(0.1)])
-	for side: float in [-1.0, 1.0]:
-		for i in 4:
-			s.place(Vector3(0.3 - i * 0.09, 0.34 + i * 0.035, side * (0.2 + i * 0.045)), Vector3(i * PI / 2.0, 0, 0.6))
-			s.box(Vector3(0.09, 0.03, 0.05), IRON.darkened(0.3))
+	s.move(0, 0.02, 0)
+	s.lathe([Vector2(0.27, -0.12), Vector2(0.31, -0.04), Vector2(0.27, 0.04), Vector2(0.32, 0.12)], 10, [dark, RUBBER, dark])
+
+	# Кабина с реактором
+	s.bone = r.id("chest")
+	s.surface = Shape.TILE
+	s.move(-0.02, 0.17, 0)
+	s.box(Vector3(0.62, 0.5, 0.78), paint, 0.86)
+	s.move(-0.06, 0.45, 0)
+	s.box(Vector3(0.46, 0.14, 0.56), paint.darkened(0.15), 0.8)
+	s.surface = Shape.IRON
+	for z: float in [-0.36, 0.36]:
+		s.move(0.27, 0.17, z)
+		s.box(Vector3(0.08, 0.5, 0.06), STEEL.darkened(0.2), 0.95)
+	s.place(Vector3(0.3, 0.14, 0), Vector3(0, 0, -PI / 2.0))
+	s.lathe([Vector2(0.2, -0.05), Vector2(0.2, 0.04), Vector2(0.15, 0.06), Vector2(0.15, 0.02)], 10, [dark, STEEL, dark])
+	s.surface = Shape.GLOSS
+	s.glow = 0.95
+	s.lathe([Vector2(0.14, 0.03), Vector2(0.08, 0.05), Vector2(0, 0.05)], 10, [GLOW, GLOW.lightened(0.4)])
+	s.glow = 0.0
+	# Предупреждающие полосы
+	s.surface = Shape.TILE
+	for i in 6:
+		s.place(Vector3(0.302, 0.385, -0.25 + i * 0.1), Vector3(0.5, 0, 0.09))
+		s.box(Vector3(0.012, 0.07, 0.045), RUBBER if i % 2 == 0 else Look.AMBER)
+	# Трубы на спине
+	s.surface = Shape.IRON
+	for z: float in [-0.22, 0.22]:
+		s.place(Vector3(-0.32, 0.35, z), Vector3(0, 0, 0.2))
+		s.lathe([Vector2(0.07, -0.25), Vector2(0.07, 0.2), Vector2(0.09, 0.2), Vector2(0.09, 0.28), Vector2(0, 0.24)], 8, [dark, STEEL, STEEL, RUBBER])
+	s.surface = Shape.TILE
+	s.move(-0.34, 0.12, 0)
+	s.box(Vector3(0.18, 0.36, 0.3), dark, 0.9)
+	s.surface = Shape.GLOSS
+	s.glow = 0.8
+	for i in 3:
+		s.move(-0.435, 0.02 + i * 0.09, 0)
+		s.box(Vector3(0.012, 0.04, 0.2), GLOW)
+	s.glow = 0.0
 	for side: String in ["R", "L"]:
 		var z := 1.0 if side == "R" else -1.0
 		s.bone = r.id("pad" + side)
-		s.surface = Shape.IRON
-		s.place(Vector3(0, 0, z * 0.08), Vector3(z * 0.5, 0, 0))
-		s.lathe([Vector2(0.28, -0.12), Vector2(0.27, -0.06), Vector2(0.21, 0.07), Vector2(0, 0.15)], 9, [IRON.darkened(0.3), IRON, IRON])
-		s.surface = Shape.HORN
-		for i in 1 + variant % 3:
-			s.place(Vector3((i - (variant % 3) / 2.0) * 0.14, 0.08, z * 0.13), Vector3(z * 0.6, 0, 0))
-			s.lathe([Vector2(0.05, 0), Vector2(0.03, 0.13), Vector2(0, 0.25)], 6, [BONE.darkened(0.15), BONE])
-		s.surface = Shape.STONE
+		s.surface = Shape.TILE
+		s.place(Vector3(0, 0, z * 0.1), Vector3(z * 0.3, 0, 0))
+		s.box(Vector3(0.44, 0.16, 0.34), paint, 0.72)
+		if side == "L" or variant % 2 == 0: # ракетный короб
+			s.surface = Shape.IRON
+			s.move(0.0, 0.19, z * 0.06)
+			s.box(Vector3(0.32, 0.2, 0.26), dark)
+			s.surface = Shape.GLOSS
+			s.glow = 0.6
+			for y: float in [-0.045, 0.045]:
+				for w: float in [-0.065, 0.065]:
+					s.place(Vector3(0.162, 0.19 + y, z * 0.06 + w), Vector3(0, 0, -PI / 2.0))
+					s.lathe([Vector2(0.034, 0), Vector2(0, 0.012)], 6, [GLOW])
+			s.glow = 0.0
+		else:
+			s.surface = Shape.GLOSS
+			s.glow = 0.9
+			s.move(0.1, 0.13, z * 0.1)
+			s.lathe([Vector2(0.05, 0), Vector2(0.05, 0.09), Vector2(0, 0.11)], 7, [Look.AMBER])
+			s.glow = 0.0
 		s.bone = r.id("arm" + side)
-		s.move(0, 0, 0)
-		s.lathe([Vector2(0.11, -0.38), Vector2(0.15, -0.2), Vector2(0.17, 0.0), Vector2(0, 0.14)], 8, [color, pale])
+		s.surface = Shape.IRON
+		s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		s.lathe([Vector2(0, -0.12), Vector2(0.13, -0.11), Vector2(0.13, 0.11), Vector2(0, 0.12)], 9, [STEEL, dark, STEEL])
+		s.move(0, -0.2, 0)
+		s.box(Vector3(0.17, 0.32, 0.17), dark.lightened(0.06))
 		s.bone = r.id("fore" + side)
-		s.lathe([Vector2(0.12, -0.35), Vector2(0.17, -0.2), Vector2(0.12, 0.02), Vector2(0, 0.08)], 8, [color, color])
-		s.surface = Shape.IRON if variant % 2 == 0 else Shape.WOOD
-		s.lathe([Vector2(0.15, -0.31), Vector2(0.175, -0.2), Vector2(0.165, -0.13)], 8, [IRON if variant % 2 == 0 else LEATHER])
-		s.surface = Shape.STONE
-		s.bone = r.id("hand" + side)
-		s.move(0, -0.06, 0)
-		s.ball(Vector3(0.14, 0.13, 0.13), pale, 1, 0.04)
-		for i in 3:
-			s.place(Vector3(0.1, -0.1, (i - 1) * 0.085), Vector3(0, 0, 0.35))
-			s.box(Vector3(0.08, 0.15, 0.07), pale.darkened(0.06), 1.2)
-
-	s.bone = r.id("head")
-	s.surface = Shape.STONE
-	s.move(0, 0.04, 0)
-	s.ball(Vector3(0.21, 0.2, 0.2), pale, 1, 0.04)
-	s.move(0.16, 0.02, 0)
-	s.ball(Vector3(0.09, 0.075, 0.075), color.lightened(0.2), 1, 0.03)
-	s.place(Vector3(0.15, 0.13, 0), Vector3(0, 0, -0.2))
-	s.box(Vector3(0.11, 0.06, 0.32), color.darkened(0.12), 0.9)
-	for side: float in [-1.0, 1.0]:
-		s.place(Vector3(-0.02, 0.05, side * 0.18), Vector3(side * 1.4, 0, 0.3), Vector3(0.6, 1, 1))
-		s.lathe([Vector2(0.07, 0), Vector2(0, 0.17)], 5, [pale])
-	_eyes(s, Vector3(0.175, 0.08, 0.09), 0.04, Color("ff8a3c"))
-	s.bone = r.id("jaw")
-	s.surface = Shape.STONE
-	s.move(0.07, -0.05, 0)
-	s.box(Vector3(0.24, 0.1, 0.27), color.lightened(0.14), 0.9)
-	s.surface = Shape.HORN
-	for side: float in [-1.0, 1.0]:
-		s.place(Vector3(0.17, -0.01, side * 0.1), Vector3(side * 0.15, 0, -0.1))
-		s.lathe([Vector2(0.035, 0), Vector2(0.025, 0.08), Vector2(0, 0.17)], 5, [BONE])
-	# Дубина из ствола, окованная железом
-	s.bone = r.id("handR")
-	s.place(Vector3(0, -0.06, 0))
-	s.lathe([Vector2(0.05, -0.2), Vector2(0.07, 0.3), Vector2(0.15, 0.62), Vector2(0.17, 0.95), Vector2(0.13, 1.0), Vector2(0, 1.0)], 8,
-		[WOOD.darkened(0.1), WOOD, WOOD, WOOD.darkened(0.1), WOOD.lightened(0.3)], [Shape.WOOD])
-	s.surface = Shape.IRON
-	for y: float in [0.66, 0.86]:
-		s.lathe([Vector2(0.175, y - 0.03), Vector2(0.185, y + 0.03)], 8, [IRON.darkened(0.15)])
-	for i in 9:
-		var a := i * 2.4
-		s.place(Vector3(cos(a) * 0.15, 0.6 + i * 0.03, sin(a) * 0.15), Vector3(0, -a, -PI / 2.0))
-		s.lathe([Vector2(0.03, 0), Vector2(0, 0.13)], 5, [IRON.lightened(0.15)])
-
-
-static func _eyes(s: Shape, pos: Vector3, r: float, color: Color) -> void:
-	s.surface = Shape.GLOSS
-	for side: float in [-1.0, 1.0]:
-		s.glow = 0.5
-		s.move(pos.x, pos.y, pos.z * side)
-		s.ball(Vector3.ONE * r, color, 1)
+		s.place(Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		s.lathe([Vector2(0, -0.12), Vector2(0.1, -0.12), Vector2(0.1, 0.12), Vector2(0, 0.12)], 8, [STEEL, dark])
+		s.surface = Shape.TILE
+		s.move(0, -0.19, 0)
+		s.box(Vector3(0.26, 0.3, 0.24), paint, 0.8)
+		s.surface = Shape.GLOSS
+		s.glow = 0.7
+		s.move(0, -0.18, z * 0.122)
+		s.box(Vector3(0.03, 0.2, 0.012), GLOW)
 		s.glow = 0.0
-		s.move(pos.x + r * 0.8, pos.y, pos.z * side)
-		s.ball(Vector3.ONE * r * 0.45, Look.INK, 0)
-	s.surface = Shape.SKIN
+		s.bone = r.id("hand" + side)
+		s.surface = Shape.IRON
+		s.move(0, -0.03, 0)
+		s.lathe([Vector2(0, -0.09), Vector2(0.11, -0.07), Vector2(0.11, 0.05), Vector2(0, 0.06)], 8, [STEEL.darkened(0.15), dark])
+		for i in 3: # захват
+			var a := TAU * i / 3.0
+			s.place(Vector3(cos(a) * 0.09, -0.13, sin(a) * 0.09), Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35))
+			s.box(Vector3(0.05, 0.18, 0.05), STEEL)
+
+	# Голова: блок камер
+	s.bone = r.id("head")
+	s.surface = Shape.TILE
+	s.move(-0.02, 0.06, 0)
+	s.box(Vector3(0.28, 0.2, 0.3), paint.lightened(0.08), 0.8)
+	s.surface = Shape.IRON
+	s.move(-0.06, -0.05, 0)
+	s.lathe([Vector2(0.09, -0.08), Vector2(0.09, 0.04)], 8, [dark])
+	s.surface = Shape.GLOSS
+	s.move(0.105, 0.07, 0)
+	s.box(Vector3(0.05, 0.12, 0.24), RUBBER)
+	s.glow = 0.95
+	for eye: Vector3 in [Vector3(0.132, 0.08, -0.055), Vector3(0.132, 0.08, 0.06)]:
+		s.place(eye, Vector3(0, 0, -PI / 2.0))
+		s.lathe([Vector2(0.045 if eye.z > 0.0 else 0.03, 0), Vector2(0, 0.02)], 7, [GLOW.lightened(0.15)])
+	s.glow = 0.0
+	s.bone = r.id("jaw")
+	s.surface = Shape.IRON
+	s.move(0.05, 0.0, 0)
+	s.box(Vector3(0.16, 0.06, 0.24), dark, 0.9)
+	# Таран: силовой молот
+	s.bone = r.id("handR")
+	s.surface = Shape.IRON
+	s.place(Vector3(0, -0.06, 0))
+	s.lathe([Vector2(0.045, -0.2), Vector2(0.045, 0.62)], 8, [STEEL])
+	s.move(0, 0.72, 0)
+	s.box(Vector3(0.52, 0.26, 0.28), dark.lightened(0.05))
+	for x: float in [-1.0, 1.0]:
+		s.place(Vector3(x * 0.26, 0.72, 0), Vector3(0, 0, -x * PI / 2.0))
+		s.lathe([Vector2(0.17, 0), Vector2(0.19, 0.03), Vector2(0.19, 0.1), Vector2(0, 0.12)], 9, [STEEL, STEEL.lightened(0.1), STEEL.darkened(0.1)])
+	s.surface = Shape.GLOSS
+	s.glow = 0.9
+	for z: float in [-0.143, 0.143]:
+		s.move(0, 0.72, z)
+		s.box(Vector3(0.34, 0.07, 0.012), Look.AMBER)
+	s.glow = 0.0

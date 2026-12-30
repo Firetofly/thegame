@@ -32,7 +32,7 @@ class Tower:
 class Shot:
 	var kind: String
 	var pos: Vector2
-	var target: Enemy ## null у камня катапульты: он летит в точку, поэтому по быстрым мажет
+	var target: Enemy ## null у снаряда мортиры: он летит в точку, поэтому по быстрым мажет
 	var point: Vector2
 	var damage: float
 
@@ -219,13 +219,13 @@ func _update_tower(slot: int, dt: float) -> void:
 	shot.pos = tower.pos + tower.aim * 20.0
 	shot.point = target.pos
 	shot.damage = damage_of(tower.kind, tower.level)
-	if tower.kind != "catapult":
+	if tower.kind != "mortar":
 		shot.target = target
 	shots.append(shot)
 	tower_fired.emit(slot)
 
 
-## Башня бьёт того, кто ближе всех к базе. Рунный камень сначала выбирает ещё не замедленных.
+## Башня бьёт того, кто ближе всех к базе. ЭМИ-катушка сначала выбирает ещё не замедленных.
 func _pick_target(tower: Tower) -> Enemy:
 	var reach := range_of(tower.kind, tower.level)
 	var best: Enemy = null
@@ -234,7 +234,7 @@ func _pick_target(tower: Tower) -> Enemy:
 		if tower.pos.distance_to(enemy.pos) > reach:
 			continue
 		var score := enemy.distance
-		if tower.kind == "rune" and enemy.slow_left > 0.0:
+		if tower.kind == "emp" and enemy.slow_left > 0.0:
 			score -= 100000.0
 		if score > best_score:
 			best_score = score

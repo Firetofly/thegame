@@ -5,13 +5,13 @@ extends RefCounted
 ## Вещества для PBR: металличность, шероховатость, узор (см. shaders/pbr.gdshaderinc), сила узора.
 const STONE := Vector4(0.0, 0.8, 0, 0.6)
 const WOOD := Vector4(0.0, 0.65, 1, 0.7)
-const IRON := Vector4(0.8, 0.42, 3, 0.12)
+const IRON := Vector4(0.6, 0.4, 3, 0.12)
 const GOLD := Vector4(0.75, 0.3, 3, 0.08)
 const ICE := Vector4(0.0, 0.08, 2, 0.15)
 const SKIN := Vector4(0.0, 0.5, 2, 0.35)
 const HORN := Vector4(0.0, 0.3, 1, 0.3)
 const GLOSS := Vector4(0.0, 0.08, 2, 0.0) ## глаза
-const TILE := Vector4(0.0, 0.45, 0, 0.5) ## крашеная черепица и краска
+const TILE := Vector4(0.2, 0.5, 3, 0.12) ## крашеные панели
 const CLOTH := Vector4(0.0, 0.85, 1, 0.3)
 const LEAF := Vector4(0.0, 0.75, 2, 0.6)
 const DIRT := Vector4(0.0, 0.95, 2, 0.7)

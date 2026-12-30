@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled;
 // Raymarching: от камеры через каждый пиксель идёт луч и маленькими шагами собирает туман.
-// Volumetric light: на каждом шаге проверяем, достаёт ли туда солнце, поэтому за скалами видны лучи и тени.
+// Volumetric light: на каждом шаге проверяем, достаёт ли туда луна и какие рядом вывески, поэтому туман светится неоном.
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/neon.gdshaderinc"
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 uniform sampler2D detail_grain : filter_linear_mipmap, repeat_enable;
@@ -11,8 +12,8 @@ uniform vec4 area;
 uniform float cell = 0.4;
 uniform vec3 to_sun;
 uniform float ceiling = 3.4; // верх слоя тумана, метров
-uniform vec3 sun_color = vec3(1.0, 0.83, 0.58);
-uniform vec3 shade_color = vec3(0.36, 0.45, 0.6);
+uniform vec3 sun_color = vec3(0.3, 0.38, 0.66);
+uniform vec3 shade_color = vec3(0.09, 0.08, 0.19);
 
 const int STEPS = 18;
 
@@ -55,7 +56,7 @@ void fragment() {
 		float gap = smoothstep(0.42, 0.6, texture(detail_grain, beam * 0.028 + vec2(time * 0.003, 0.3)).b);
 		float lit = smoothstep(-0.12, 0.25, p.y - place.r) * mix(0.12, 1.0, gap);
 		float taken = 1.0 - exp(-dense * size * 1.9);
-		light += clear * taken * mix(shade_color, sun_color * glow * 1.45, lit);
+		light += clear * taken * (mix(shade_color, sun_color * glow, lit) + neon_on(p) * 0.75);
 		clear *= 1.0 - taken;
 		t += size;
 	}

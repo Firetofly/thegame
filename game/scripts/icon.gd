@@ -55,8 +55,8 @@ func _make_studio() -> SubViewport:
 	else:
 		var rig := Enemies.rig(kind)
 		_pose(studio, Enemies.build(kind, 1), rig, rig.at("walk", 0.55), Transform3D(Basis(Vector3.UP, -0.9), Vector3.ZERO))
-		middle = 0.75 if kind == "troll" else 0.55
-		span = 2.2 if kind == "troll" else 1.5
+		middle = 0.75 if kind == "walker" else 0.55
+		span = 2.2 if kind == "walker" else 1.5
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = span

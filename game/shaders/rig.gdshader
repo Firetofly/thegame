@@ -2,13 +2,16 @@ shader_type spatial;
 // Живые модели: кости двигают части тела. Движения лежат в текстуре bones (см. rig.gd).
 #include "res://shaders/common.gdshaderinc"
 #include "res://shaders/pbr.gdshaderinc"
+#include "res://shaders/neon.gdshaderinc"
 
 uniform highp sampler2D bones : filter_nearest, repeat_disable;
-uniform vec3 ice_color : source_color = vec3(0.7, 0.9, 1.0);
+uniform vec3 shock_color : source_color = vec3(0.35, 0.75, 1.0);
 uniform vec3 flash_color : source_color = vec3(1.0);
-uniform vec3 rim_color : source_color = vec3(1.0, 0.86, 0.62);
+uniform float lift = 1.5; // фигуры чуть светлее улицы, иначе ночью их не видно
+uniform vec3 rim_color : source_color = vec3(0.45, 0.7, 1.0);
 
-varying float ice;
+varying float shock;
+varying vec3 world;
 varying float flash;
 
 vec4 bone_row(int column, float pose) {
@@ -20,7 +23,7 @@ vec4 bone_row(int column, float pose) {
 void vertex() {
 	model_pos = VERTEX;
 	model_normal = NORMAL;
-	ice = floor(INSTANCE_CUSTOM.x) / 30.0; // насколько заморожен
+	shock = floor(INSTANCE_CUSTOM.x) / 30.0; // насколько сбит электромагнитным импульсом
 	flash = fract(INSTANCE_CUSTOM.x); // вспышка от удара или заряд
 	int column = int(CUSTOM0.x + 0.5) * 3;
 	vec4 x = bone_row(column, INSTANCE_CUSTOM.y);
@@ -33,9 +36,12 @@ void vertex() {
 	}
 	mat3 turn = transpose(mat3(x.xyz, y.xyz, z.xyz));
 	to_view = MODELVIEW_NORMAL_MATRIX * turn;
-	// Ледяная корка. Сдвиг зависит только от места вершины, поэтому между гранями нет щелей
-	vec3 spike = normalize(VERTEX + vec3(0.001)) * step(0.45, hash(floor(VERTEX.xz * 40.0 + VERTEX.y * 90.0))) * 0.04 * ice;
-	VERTEX = turn * (VERTEX + spike) + vec3(x.w, y.w, z.w);
+	VERTEX = turn * VERTEX + vec3(x.w, y.w, z.w);
+	// Помехи: сбитый импульсом враг дёргается слоями, как плохая картинка
+	float beat = floor(time * 14.0);
+	float jump = hash(vec2(floor(VERTEX.y * 7.0), beat)) - 0.5;
+	VERTEX.x += jump * step(0.55, hash(vec2(beat, 3.0))) * 0.16 * shock;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize(turn * NORMAL);
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = to_linear(COLOR.rgb);
@@ -45,11 +51,15 @@ void vertex() {
 void fragment() {
 	vec4 p = pattern_at(UV2.x);
 	NORMAL = bump(NORMAL, p.xyz, UV2.y);
-	ALBEDO = mix(COLOR.rgb * mix(0.8, 1.1, p.w), ice_color, ice * 0.42);
-	METALLIC = UV.x * (1.0 - ice);
-	ROUGHNESS = mix(clamp(UV.y + (0.5 - p.w) * 0.3, 0.05, 1.0), 0.12, ice);
+	ALBEDO = COLOR.rgb * mix(0.8, 1.1, p.w) * lift;
+	METALLIC = UV.x;
+	ROUGHNESS = clamp(UV.y + (0.5 - p.w) * 0.3, 0.05, 1.0);
 	SPECULAR = 0.5;
-	// Тёплая кромка отделяет фигуры от травы
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * clamp(NORMAL.y + 0.4, 0.0, 1.0);
-	EMISSION = COLOR.rgb * (1.0 - COLOR.a) * (1.0 + flash * 2.0) + rim_color * rim * 0.22 + flash_color * flash * 0.35;
+	// Разряды ползут по корпусу тонкими молниями
+	float path = texture(detail_grain, model_pos.xy * 0.9 + vec2(model_pos.z, floor(time * 11.0) * 0.37)).b;
+	float arc = smoothstep(0.045, 0.0, abs(path - 0.5)) * shock;
+	// Холодная кромка отделяет фигуры от тёмной улицы
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2) * clamp(NORMAL.y + 0.4, 0.0, 1.0);
+	EMISSION = COLOR.rgb * (1.0 - COLOR.a) * (1.7 + flash * 2.0) * (1.0 - shock * 0.5) + rim_color * rim * 1.1 + flash_color * flash * 0.35
+		+ shock_color * (arc * 1.8 + shock * 0.12) + ALBEDO * neon_on(world) * 1.2;
 }

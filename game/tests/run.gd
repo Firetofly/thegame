@@ -22,12 +22,12 @@ func _initialize() -> void:
 	check_actions(Battle.new(Battle.load_rules(), road, slots))
 	var none := play(road, slots, [], "без башен")
 	check(none.state == Battle.State.LOST, "без башен игрок проигрывает")
-	var mixed := play(road, slots, ["archer", "catapult", "rune", "archer", "catapult", "archer", "rune", "catapult"], "все три башни")
+	var mixed := play(road, slots, ["gunner", "mortar", "emp", "gunner", "mortar", "gunner", "emp", "mortar"], "все три башни")
 	check(mixed.state == Battle.State.WON, "со всеми башнями можно победить")
-	var archers := play(road, slots, ["archer"], "одни Лучники")
-	check(archers.state == Battle.State.LOST or archers.lives < mixed.lives, "одними Лучниками труднее")
-	play(road, slots, ["catapult"], "одни Катапульты")
-	play(road, slots, ["archer", "catapult"], "без Рунного камня")
+	var gunners := play(road, slots, ["gunner"], "одни Стрелки")
+	check(gunners.state == Battle.State.LOST or gunners.lives < mixed.lives, "одними Стрелками труднее")
+	play(road, slots, ["mortar"], "одни Мортиры")
+	play(road, slots, ["gunner", "mortar"], "без ЭМИ-катушки")
 	print("ОШИБКИ ЕСТЬ" if failed else "ВСЁ ПРОЙДЕНО")
 	quit(1 if failed else 0)
 
@@ -39,9 +39,9 @@ func check(ok: bool, text: String) -> void:
 
 func check_actions(b: Battle) -> void:
 	b.coins = 100
-	check(b.build(0, "archer") and b.coins == 50, "постройка списывает монеты")
-	check(not b.build(0, "archer"), "нельзя строить на занятой площадке")
-	check(not b.build(1, "catapult"), "нельзя строить без денег")
+	check(b.build(0, "gunner") and b.coins == 50, "постройка списывает монеты")
+	check(not b.build(0, "gunner"), "нельзя строить на занятой площадке")
+	check(not b.build(1, "mortar"), "нельзя строить без денег")
 	check(b.upgrade(0) and b.coins == 10 and b.towers[0].level == 2, "улучшение списывает монеты")
 	b.sell(0)
 	check(b.coins == 73 and b.towers.is_empty(), "продажа возвращает 70%")

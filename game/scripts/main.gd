@@ -9,7 +9,7 @@ var paused := false
 var fast := false
 var _clock := 0.0
 
-@onready var _field: Node2D = $Field
+@onready var _field: Node3D = $Field
 @onready var _hud: CanvasLayer = $Hud
 
 
@@ -91,7 +91,7 @@ func _select(slot: int) -> void:
 		slot = -1
 	_field.selected_slot = slot
 	if slot >= 0:
-		_hud.open_popup(slot)
+		_hud.open_popup(slot, _field.screen_of(slot))
 	else:
 		_hud.close_popup()
 

@@ -94,14 +94,15 @@ func _refresh_wave_corner() -> void:
 			counts[group.type] = counts.get(group.type, 0) + int(group.count)
 		_next.add_child(_label("Дальше:", 18, Look.MUTED))
 		for kind: String in counts:
-			var icon := Icon.new(kind, 26)
+			var icon := Icon.new(kind, 34)
 			_next.add_child(icon)
 			_next.add_child(_label("×%d" % counts[kind], 18, Look.PAPER))
 
 
 # --- Окошко у площадки ---
 
-func open_popup(slot: int) -> void:
+## at_slot: где площадка видна на экране.
+func open_popup(slot: int, at_slot: Vector2) -> void:
 	close_popup()
 	_popup_slot = slot
 	_popup = PanelContainer.new()
@@ -113,9 +114,10 @@ func open_popup(slot: int) -> void:
 		_fill_build_popup()
 	_popup.reset_size()
 	var box := _popup.size
-	var at := _battle.slots[slot] + Vector2(-box.x / 2.0, -box.y - 44.0)
+	var above := 96.0 if _battle.towers.has(slot) else 44.0
+	var at := at_slot + Vector2(-box.x / 2.0, -box.y - above)
 	if at.y < 66.0:
-		at.y = _battle.slots[slot].y + 48.0
+		at.y = at_slot.y + 44.0
 	_popup.position = Vector2(clampf(at.x, 10.0, 1270.0 - box.x), at.y)
 
 
@@ -137,7 +139,7 @@ func _fill_build_popup() -> void:
 		var kind := KINDS[i]
 		var data: Dictionary = _battle.rules.towers[kind]
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(150, 158)
+		button.custom_minimum_size = Vector2(150, 172)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(func() -> void: build_pressed.emit(kind))
 		button.mouse_entered.connect(func() -> void: preview_changed.emit(kind))
@@ -151,7 +153,7 @@ func _fill_build_popup() -> void:
 		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_theme_constant_override("separation", 2)
 		button.add_child(column)
-		var icon := Icon.new(kind, 46)
+		var icon := Icon.new(kind, 60)
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(icon)
 		column.add_child(_centered(data.name, 19, Look.PAPER))

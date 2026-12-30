@@ -22,4 +22,6 @@ window/dpi/allow_hidpi=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
 environment/defaults/default_clear_color=Color(0.129, 0.176, 0.216, 1)

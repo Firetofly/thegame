@@ -1,10 +1,14 @@
 shader_type spatial;
 // Displacement ветром: чем выше вершина над землёй, тем сильнее её отклоняет.
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/pbr.gdshaderinc"
 
 uniform float sway = 0.05;
 
 void vertex() {
+	model_pos = VERTEX;
+	model_normal = NORMAL;
+	to_view = MODELVIEW_NORMAL_MATRIX;
 	vec2 root = MODEL_MATRIX[3].xz;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float up = max(0.0, VERTEX.y);
@@ -24,7 +28,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.2;
+	vec4 p = pattern_at(UV2.x);
+	NORMAL = bump(NORMAL, p.xyz, UV2.y);
+	ALBEDO = COLOR.rgb * mix(0.8, 1.1, p.w);
+	METALLIC = UV.x;
+	ROUGHNESS = clamp(UV.y + (0.5 - p.w) * 0.3, 0.05, 1.0);
+	SPECULAR = 0.5;
+	EMISSION = COLOR.rgb * (1.0 - COLOR.a);
 }

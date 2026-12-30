@@ -13,6 +13,8 @@ const SCALE := 1.0 / 40.0
 const AREA := Rect2(-14, -16, 60, 42)
 const SLOT_REACH := 0.95
 const CELL := 0.4 ## шаг сетки земли, метров
+const FLASHES := 2 ## вспышек взрывов одновременно, каждая со своей картой теней
+const CASTERS := 2 ## слой тех, кто даёт тень от вспышки: башни и враги
 const WAVES := 6 ## столько же в shaders/common.gdshaderinc
 
 var battle: Battle
@@ -38,6 +40,7 @@ var _pieces: Array[Dictionary] = [] ## осколки: pos, turn, speed, size, c
 var _blasts: Array[Dictionary] = []
 var _waves: Array[Vector4] = [] ## волны по земле: x, z, возраст, сила
 var _next_wave := 0
+var _flashes: Array[OmniLight3D] = []
 var _popups: Array[Dictionary] = [] ## надписи «+7»
 var _materials: Array[ShaderMaterial] = [] ## им нужны время и волны
 var _spawned := 0
@@ -58,6 +61,9 @@ func setup(p_battle: Battle) -> void:
 	_shot_starts.clear()
 	_pieces.clear()
 	_waves.clear()
+	for flash in _flashes:
+		flash.light_energy = 0.0
+		flash.visible = false
 	for i in WAVES:
 		_waves.append(Vector4.ZERO)
 	_popups.clear()
@@ -109,6 +115,9 @@ func advance(dt: float) -> void:
 		_tower_nodes[slot].recoil = maxf(0.0, _tower_nodes[slot].recoil - dt * 6.0)
 	for i in WAVES:
 		_waves[i].z += dt
+	for flash in _flashes:
+		flash.light_energy = maxf(0.0, flash.light_energy - dt * 4.5)
+		flash.visible = flash.light_energy > 0.0
 	for blast: Dictionary in _blasts.duplicate():
 		blast.age += dt
 		var t: float = blast.age / 0.3
@@ -188,8 +197,9 @@ func _make_tower(slot: int, tower: Battle.Tower) -> void:
 	var node := Node3D.new()
 	node.position = to_world(tower.pos)
 	add_child(node)
-	_instance(model.base, node)
+	_instance(model.base, node).layers |= CASTERS
 	var top := _instance(model.top, node)
+	top.layers |= CASTERS
 	top.position.y = model.top_y
 	top.rotation.y = aim
 	_tower_nodes[slot] = { "node": node, "top": top, "top_y": model.top_y, "spin": model.spin,
@@ -307,6 +317,8 @@ func _on_shot_landed(pos: Vector2, kind: String, splash: float) -> void:
 	_blasts.append({ "node": node, "age": 0.0, "radius": splash * SCALE, "material": sphere.material })
 	if kind == "cannon":
 		_waves[_next_wave] = Vector4(pos.x * SCALE, pos.y * SCALE, 0.0, 0.3)
+		_flashes[_next_wave % FLASHES].position = to_world(pos, 2.2)
+		_flashes[_next_wave % FLASHES].light_energy = 1.3
 		_next_wave = (_next_wave + 1) % WAVES
 	_burst(to_world(pos, 0.3), color if kind == "frost" else Look.ROAD_EDGE, 6)
 
@@ -327,24 +339,19 @@ func _make_world() -> void:
 	_camera.look_at_from_position(Vector3(16.35, 28.0, 32.6), Vector3(16.35, 0, 9.1))
 	_camera_home = _camera.position
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_color = Color("fff1d6")
-	sun.light_energy = 0.78
-	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.75
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 60.0
-	add_child(sun)
-	var air := Environment.new()
-	air.background_mode = Environment.BG_COLOR
-	air.background_color = Look.GRASS_DARK
-	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	air.ambient_light_color = Color("b9d3ea")
-	air.ambient_light_energy = 0.34
+	add_child(World.sun(true))
 	var world := WorldEnvironment.new()
-	world.environment = air
+	world.environment = World.air()
 	add_child(world)
+	for i in FLASHES:
+		var flash := OmniLight3D.new()
+		flash.omni_range = 5.0
+		flash.shadow_caster_mask = CASTERS # лес и земля в этой карте теней не нужны
+		flash.light_color = Color("ffc88a")
+		flash.shadow_enabled = true
+		flash.visible = false
+		add_child(flash)
+		_flashes.append(flash)
 
 	var noise := FastNoiseLite.new()
 	noise.seed = 4
@@ -366,10 +373,11 @@ func _make_world() -> void:
 		var skin := _shader("enemy")
 		skin.set_shader_parameter("jelly", 0.0 if kind == "tank" else 0.05)
 		_enemy_crowds[kind] = range(Enemies.VARIANTS).map(func(v: int) -> Crowd:
-			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), skin))
+			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), skin, CASTERS))
 	for kind: String in battle.rules.towers:
 		_shot_crowds[kind] = _crowd(Crowd.new(Towers.shot(kind), 128))
 	var bit := Shape.new(2)
+	bit.surface = Shape.SKIN
 	bit.ball(Vector3.ONE * 0.5, Color.WHITE, 0, 0.2)
 	_bits = _crowd(Crowd.new(bit.mesh(), 600, true))
 
@@ -449,11 +457,13 @@ func _plant(noise: FastNoiseLite) -> void:
 func _shader(title: String) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/%s.gdshader" % title)
+	Shape.add_patterns(material)
 	_materials.append(material)
 	return material
 
 
-func _crowd(crowd: Crowd, material: Material = null) -> Crowd:
+func _crowd(crowd: Crowd, material: Material = null, extra_layers := 0) -> Crowd:
+	crowd.layers |= extra_layers
 	crowd.material_override = material
 	add_child(crowd)
 	return crowd

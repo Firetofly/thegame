@@ -1,7 +1,11 @@
 shader_type spatial;
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/pbr.gdshaderinc"
 
 void vertex() {
+	model_pos = VERTEX;
+	model_normal = NORMAL;
+	to_view = MODELVIEW_NORMAL_MATRIX;
 	VERTEX.y += ripple(VERTEX.xz);
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = to_linear(COLOR.rgb);
@@ -9,7 +13,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.2;
+	vec4 p = pattern_at(UV2.x);
+	NORMAL = bump(NORMAL, p.xyz, UV2.y);
+	ALBEDO = COLOR.rgb * mix(0.8, 1.1, p.w);
+	METALLIC = UV.x;
+	ROUGHNESS = clamp(UV.y + (0.5 - p.w) * 0.3, 0.05, 1.0);
+	SPECULAR = 0.5;
+	EMISSION = COLOR.rgb * (1.0 - COLOR.a);
 }

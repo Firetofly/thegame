@@ -20,6 +20,7 @@ Tower defence для Steam на Godot 4.8 (GDScript). Автор пробует 
 - `scripts/battle.gd`: правила боя, без картинки. `scripts/field.gd` показывает бой в 3D, `scripts/hud.gd` кнопки, `scripts/main.gd` связывает и принимает ввод.
 - `scripts/models/`: модели строятся кодом. `shape.gd` это конструктор из простых частей, остальные файлы собирают башни, врагов и окружение. Перёд модели смотрит вдоль оси X.
 - `shaders/`: displacement земли, растений, дороги и врагов, общие функции в `common.gdshaderinc`. Время и волны передаёт `field.gd`, чтобы на паузе всё замирало.
+- PBR: вещества перечислены в начале `scripts/models/shape.gd` (`surface` у следующей части), расчёт в `shaders/pbr.gdshaderinc`. Солнце, тени и небо для отражений в `scripts/models/world_models.gd`.
 - `scripts/crowd.gd`: GPU instancing. Всё, чего на поле много, рисуй через него, а не отдельными узлами.
 - Рендер Compatibility (нужен для браузерной сборки): свойство `transparency` у узлов в нём не работает, прозрачность задавай в материале.
 

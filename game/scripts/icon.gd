@@ -4,6 +4,7 @@ extends Control
 const Look = preload("res://scripts/look.gd")
 const Towers = preload("res://scripts/models/tower_models.gd")
 const Enemies = preload("res://scripts/models/enemy_models.gd")
+const World = preload("res://scripts/models/world_models.gd")
 
 static var _studios := {} ## вид -> SubViewport с моделью, снимается один раз
 
@@ -63,14 +64,9 @@ func _make_studio() -> SubViewport:
 	camera.position = Vector3(0, middle + 3.0, 5.0)
 	camera.rotation.x = -atan2(3.0, 5.0)
 	studio.add_child(camera)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	studio.add_child(sun)
-	var air := Environment.new()
-	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	air.ambient_light_color = Color("c5d8ea")
-	air.ambient_light_energy = 0.7
-	camera.environment = air
+	studio.add_child(World.sun(false))
+	camera.environment = World.air()
+	camera.environment.ambient_light_energy = 0.6
 	return studio
 
 

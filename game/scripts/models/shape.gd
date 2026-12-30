@@ -19,12 +19,15 @@ const DIRT := Vector4(0.0, 0.95, 2, 0.7)
 var at := Transform3D.IDENTITY ## куда ставится следующая часть
 var surface := STONE ## из чего следующая часть
 var glow := 0.0 ## насколько она светится сама
+var bone := 0 ## какая кость двигает часть, только для моделей со скелетом
+var sway := 0.0 ## насколько часть полощется на ветру, как ткань
 var rng := RandomNumberGenerator.new()
 var _points := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
 var _shine := PackedVector2Array()
 var _pattern := PackedVector2Array()
+var _motion := PackedFloat32Array()
 
 static var _material: ShaderMaterial
 static var _stone: ImageTexture
@@ -98,6 +101,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	var pattern := Vector2(surface.z, surface.w)
 	_shine.append_array([shine, shine, shine])
 	_pattern.append_array([pattern, pattern, pattern])
+	_motion.append_array([bone, sway, bone, sway, bone, sway])
 
 
 ## Треугольник выпуклой части: сам разворачивается наружу от её центра.
@@ -174,6 +178,21 @@ func ball(radius: Vector3, color: Color, detail := 1, rough := 0.0) -> void:
 		tri_out(points[f[0]], points[f[1]], points[f[2]], Vector3.ZERO, _vary(color, 0.03))
 
 
+## Полотнище вдоль оси X, свободный край полощется. tail: какую долю высоты оставить на конце.
+func banner(size: Vector2, color: Color, tail := 1.0, strips := 6) -> void:
+	for i in strips:
+		var u := float(i) / strips
+		var v := float(i + 1) / strips
+		var hu := size.y / 2.0 * lerpf(1.0, tail, u)
+		var hv := size.y / 2.0 * lerpf(1.0, tail, v)
+		var corners := [Vector3(u * size.x, hu, 0), Vector3(v * size.x, hv, 0), Vector3(v * size.x, -hv, 0), Vector3(u * size.x, -hu, 0)]
+		var pull := [u, v, v, u]
+		for order: Array in [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]:
+			tri(corners[order[0]], corners[order[1]], corners[order[2]], color)
+			for k in 3:
+				_motion[_motion.size() - 5 + k * 2] = pull[order[k]]
+
+
 func mesh() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -183,7 +202,8 @@ func mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = _shine
 	arrays[Mesh.ARRAY_TEX_UV2] = _pattern
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	arrays[Mesh.ARRAY_CUSTOM0] = _motion
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	result.surface_set_material(0, material())
 	return result
 

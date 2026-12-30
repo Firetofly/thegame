@@ -4,15 +4,15 @@ extends RefCounted
 
 const Shape = preload("res://scripts/models/shape.gd")
 const Look = preload("res://scripts/look.gd")
+const Crew = preload("res://scripts/models/crew_models.gd")
 const WOOD := Color("8a6242")
 const WOOD_DARK := Color("60432c")
 const STONE_DARK := Color("8d877b")
 const IRON := Color("8f9399")
-const SKIN := Color("e0b48c")
 
 
-## base: неподвижная часть, top: поворотная, top_y: высота её оси, spin: крутится ли сама.
-## У катапульты есть ещё arm: рычаг, который бросает, и arm_at: где его ось.
+## base: неподвижная часть, top_y: высота помоста, crew: где стоит живая часть (сама она в crew_models.gd),
+## muzzle: с какой высоты вылетает снаряд, spin: крутится ли живая часть сама.
 static func build(kind: String, level: int) -> Dictionary:
 	match kind:
 		"archer": return _archer(level)
@@ -58,32 +58,19 @@ static func _archer(level: int) -> Dictionary:
 		s.place(Vector3(cos(a) * 0.73, h - 0.06, sin(a) * 0.73), Vector3(0, -a, 0))
 		s.surface = Shape.GOLD
 		s.box(Vector3(0.03, 0.14, 0.1), Look.COIN)
-	var t := Shape.new(5)
-	var places: Array = [[Vector2.ZERO], [Vector2(0.06, -0.22), Vector2(0.06, 0.22)], [Vector2(0.2, 0), Vector2(-0.14, -0.27), Vector2(-0.14, 0.27)]][level - 1]
-	for p: Vector2 in places:
-		_ranger(t, Vector3(p.x, 0, p.y), color)
-	return { "base": s.mesh(), "top": t.mesh(), "top_y": h + 0.24, "spin": false }
-
-
-static func _ranger(s: Shape, at: Vector3, color: Color) -> void:
-	s.surface = Shape.CLOTH
-	s.place(at)
-	s.lathe([Vector2(0.2, 0), Vector2(0.13, 0.36), Vector2(0.06, 0.46)], 7, [color, color.lightened(0.1)])
-	s.surface = Shape.SKIN
-	s.place(at + Vector3(0.03, 0.53, 0))
-	s.ball(Vector3.ONE * 0.1, SKIN, 1)
-	s.surface = Shape.CLOTH
-	s.place(at + Vector3(-0.03, 0.46, 0), Vector3(0, 0, 0.35))
-	s.lathe([Vector2(0.14, 0), Vector2(0.13, 0.12), Vector2(0, 0.3)], 7, [color.darkened(0.1), color])
-	s.place(at + Vector3(0.14, 0.34, 0.04), Vector3(0, 0, 0.1))
-	s.box(Vector3(0.26, 0.06, 0.06), color.lightened(0.15))
-	# Лук и стрела
+	# Вымпел на углу помоста
+	var pole := Vector3(-0.42, h + 0.24, -0.46)
 	s.surface = Shape.WOOD
-	for side: float in [-1.0, 1.0]:
-		s.place(at + Vector3(0.26, 0.36 + side * 0.13, 0.04), Vector3(0, 0, side * 0.35))
-		s.box(Vector3(0.04, 0.28, 0.04), WOOD.lightened(0.2))
-	s.place(at + Vector3(0.12, 0.37, 0.04), Vector3(0, 0, -PI / 2.0))
-	s.lathe([Vector2(0.014, 0), Vector2(0.014, 0.26), Vector2(0.035, 0.26), Vector2(0, 0.36)], 4, [Look.PAPER, IRON])
+	s.place(pole)
+	s.lathe([Vector2(0.025, 0), Vector2(0.02, 0.62 + level * 0.1), Vector2(0, 0.62 + level * 0.1)], 5, [WOOD_DARK])
+	s.surface = Shape.GOLD
+	s.place(pole + Vector3(0, 0.63 + level * 0.1, 0))
+	s.ball(Vector3.ONE * 0.04, Look.COIN, 0)
+	s.surface = Shape.CLOTH
+	s.place(pole + Vector3(0, 0.5 + level * 0.1, 0), Vector3(0, 0.5, 0))
+	s.banner(Vector2(0.5, 0.2), Look.HEART if level == 3 else color.lightened(0.1), 0.15)
+	var crew: Array = [[Vector3.ZERO], [Vector3(0.06, 0, -0.24), Vector3(0.06, 0, 0.24)], [Vector3(0.2, 0, 0), Vector3(-0.14, 0, -0.29), Vector3(-0.14, 0, 0.29)]][level - 1]
+	return { "base": s.mesh(), "top_y": h + 0.24, "crew": crew, "muzzle": h + 0.72, "spin": false }
 
 
 ## Катапульта на каменном круге. С уровнем рама крупнее, появляется железо, потом золото.
@@ -98,49 +85,7 @@ static func _catapult(level: int) -> Dictionary:
 		s.surface = Shape.STONE
 		s.place(Vector3(cos(a) * 0.74, h + 0.2, sin(a) * 0.74), Vector3(0, -a, 0))
 		s.box(Vector3(0.12, 0.2, 0.2), Look.STONE)
-	var size := 0.9 + level * 0.1
-	var t := Shape.new(6)
-	t.surface = Shape.WOOD
-	for side: float in [-1.0, 1.0]:
-		t.move(0, 0.16, side * 0.26 * size)
-		t.box(Vector3(1.05, 0.12, 0.1) * size, WOOD)
-		for lean: float in [-0.45, 0.45]:
-			t.place(Vector3(lean * 0.34, 0.42, side * 0.26 * size), Vector3(0, 0, lean))
-			t.box(Vector3(0.09, 0.6 * size, 0.09), WOOD_DARK)
-		for x: float in [-0.36, 0.36]:
-			t.surface = Shape.WOOD
-			t.place(Vector3(x * size, 0.14, side * 0.36 * size), Vector3(PI / 2.0, 0, 0))
-			t.lathe([Vector2(0, -0.05), Vector2(0.17, -0.05), Vector2(0.17, 0.05), Vector2(0, 0.05)], 10, [WOOD_DARK, IRON if level > 1 else WOOD_DARK, WOOD],
-				[Shape.WOOD, Shape.IRON if level > 1 else Shape.WOOD, Shape.WOOD])
-		if level == 3:
-			t.surface = Shape.GOLD
-			t.move(0.55 * size, 0.18, side * 0.26 * size)
-			t.ball(Vector3.ONE * 0.09, Look.COIN, 1)
-			t.surface = Shape.WOOD
-	for x: float in [-0.4, 0.4]:
-		t.move(x * size, 0.18, 0)
-		t.box(Vector3(0.1, 0.1, 0.56 * size), WOOD)
-	t.surface = Shape.IRON if level > 1 else Shape.WOOD
-	t.move(0, 0.62 * size, 0)
-	t.box(Vector3(0.12, 0.12, 0.66 * size), IRON if level > 1 else WOOD)
-	t.surface = Shape.CLOTH
-	t.move(0.2, 0.5 * size, 0.33 * size)
-	t.box(Vector3(0.3, 0.3, 0.03), color)
-	var arm := Shape.new(8)
-	arm.surface = Shape.WOOD
-	arm.move(-0.32 * size, 0, 0)
-	arm.box(Vector3(1.05 * size, 0.09, 0.1), WOOD.lightened(0.15))
-	arm.surface = Shape.STONE
-	arm.move(0.24 * size, -0.12, 0)
-	arm.box(Vector3(0.22, 0.24, 0.26) * size, STONE_DARK)
-	arm.surface = Shape.IRON
-	arm.move(-0.84 * size, 0.0, 0)
-	arm.lathe([Vector2(0, -0.06), Vector2(0.17, 0.0), Vector2(0.2, 0.1), Vector2(0.15, 0.1), Vector2(0, 0.02)], 8, [IRON])
-	arm.surface = Shape.STONE
-	arm.move(-0.84 * size, 0.14, 0)
-	arm.ball(Vector3.ONE * (0.13 + level * 0.015), STONE_DARK, 1, 0.1)
-	return { "base": s.mesh(), "top": t.mesh(), "top_y": h + 0.1, "spin": false,
-		"arm": arm.mesh(), "arm_at": Vector3(0, 0.62 * size, 0) }
+	return { "base": s.mesh(), "top_y": h + 0.12, "crew": [Vector3.ZERO], "muzzle": h + 1.3, "spin": false }
 
 
 ## Круг древних камней, над которым парит глыба с горящими рунами.
@@ -158,31 +103,15 @@ static func _rune(level: int) -> Dictionary:
 		s.place(Vector3(cos(a) * 0.62, 0.12 + tall / 2.0, sin(a) * 0.62), turn)
 		s.box(Vector3(0.16, tall, 0.24), STONE_DARK.lightened(s.rng.randf_range(0.0, 0.12)), 0.75)
 		s.glow = 0.8
-		_glyph(s, s.at * Transform3D(Basis.IDENTITY, Vector3(0.08, 0.02, 0)), color, i)
+		Crew.glyph(s, s.at * Transform3D(Basis.IDENTITY, Vector3(0.08, 0.02, 0)), color, i)
 	s.surface = Shape.ICE
 	s.glow = 0.12
 	for i in 2 + level * 2:
 		var a := TAU * i / (2 + level * 2)
 		s.place(Vector3(cos(a) * 0.32, 0.2, sin(a) * 0.32), Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5))
 		s.lathe([Vector2(0.06, 0), Vector2(0.07, 0.16), Vector2(0, 0.3)], 6, [color.lightened(0.2), color.lightened(0.5)])
-	var t := Shape.new(7)
 	var big := 0.8 + level * 0.16
-	var r := 0.17 + level * 0.03
-	t.lathe([Vector2(0, -big * 0.5), Vector2(r, -big * 0.2), Vector2(r * 0.85, big * 0.35), Vector2(0, big * 0.55)], 4, [STONE_DARK, Look.STONE, Color("dfe9ee")])
-	t.glow = 0.85
-	for side in 4:
-		for row in 2:
-			var turn := Basis(Vector3.UP, side * PI / 2.0 + PI / 4.0)
-			_glyph(t, Transform3D(turn, turn * Vector3(r * 0.7, big * (row * 0.24 - 0.08), 0)), color, side + row)
-	return { "base": s.mesh(), "top": t.mesh(), "top_y": 0.55 + big * 0.5, "spin": true }
-
-
-## Свой знак из трёх чёрточек, на настоящие алфавиты не похож.
-static func _glyph(s: Shape, where: Transform3D, color: Color, variant: int) -> void:
-	s.surface = Shape.ICE
-	for part: Array in [[Vector3(0, 0, 0), 0.0, 0.2], [Vector3(0, 0.05, 0.035), 0.8 if variant % 2 == 0 else -0.8, 0.1], [Vector3(0, -0.04, -0.035), -0.7 if variant % 3 == 0 else 0.7, 0.1]]:
-		s.at = where * Transform3D(Basis(Vector3.RIGHT, part[1]), part[0])
-		s.box(Vector3(0.03, part[2], 0.03), color.lightened(0.35))
+	return { "base": s.mesh(), "top_y": 0.6 + big * 0.5, "crew": [Vector3.ZERO], "muzzle": 0.6 + big * 0.6, "spin": true }
 
 
 static func shot(kind: String) -> Mesh:

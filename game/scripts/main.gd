@@ -68,6 +68,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select(_field.slot_at(event.position))
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_select(-1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom(event.position, 0.88)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom(event.position, 1.0 / 0.88)
+	elif event is InputEventPanGesture: # два пальца на тачпаде Mac
+		_zoom(event.position, clampf(1.0 + event.delta.y * 0.04, 0.8, 1.25))
+	elif event is InputEventMagnifyGesture: # щипок
+		_zoom(event.position, clampf(1.0 / event.factor, 0.8, 1.25))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_on_key(event.physical_keycode)
 
@@ -83,6 +91,11 @@ func _on_key(key: Key) -> void:
 		KEY_F: fast = not fast
 		KEY_N: battle.call_wave()
 		KEY_G: _toggle_quality()
+
+
+func _zoom(point: Vector2, factor: float) -> void:
+	_select(-1)
+	_field.zoom(point, factor)
 
 
 func _toggle_quality() -> void:

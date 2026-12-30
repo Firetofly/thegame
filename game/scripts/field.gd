@@ -7,6 +7,8 @@ const Look = preload("res://scripts/look.gd")
 const Shape = preload("res://scripts/models/shape.gd")
 const Towers = preload("res://scripts/models/tower_models.gd")
 const Enemies = preload("res://scripts/models/enemy_models.gd")
+const Crew = preload("res://scripts/models/crew_models.gd")
+const Rig = preload("res://scripts/models/rig.gd")
 const World = preload("res://scripts/models/world_models.gd")
 const Crowd = preload("res://scripts/crowd.gd")
 const Sparks = preload("res://scripts/sparks.gd")
@@ -16,6 +18,7 @@ const SLOT_REACH := 0.95
 const CELL := 0.4 ## шаг сетки земли, метров
 const FLASHES := 2 ## вспышек взрывов одновременно, каждая со своей картой теней
 const CASTERS := 2 ## слой тех, кто даёт тень от вспышки: башни и враги
+const NEAREST := 9.0 ## ниже этой высоты камера не опускается
 const WAVES := 6 ## столько же в shaders/common.gdshaderinc
 
 var battle: Battle
@@ -26,15 +29,19 @@ var _time := 0.0
 var _shake := 0.0
 var _camera: Camera3D
 var _camera_home: Vector3
+var _camera_goal: Vector3 ## куда едет камера при приближении колесом
+var _camera_at: Vector3
 var _castle: Node3D
 var _flag: MeshInstance3D
 var _range: MeshInstance3D
 var _slot_nodes: Array[MeshInstance3D] = []
 var _slot_meshes: Array[Mesh] = []
-var _tower_nodes := {} ## площадка -> { node, top, kind, level, age, recoil, spin }
-var _enemy_looks := {} ## Enemy -> { crowd, phase, spot }
+var _tower_nodes := {} ## площадка -> { node, model, crowd, level, yaw, age, since, next, rest, flash }
+var _crew_crowds := {} ## вид и уровень -> толпа живых частей башен
+var _enemy_looks := {} ## Enemy -> { crowd, phase, spot, turn, ice, hit, health, aside }
+var _fallen: Array[Dictionary] = [] ## павшие: падают, лежат и уходят в землю
 var _enemy_crowds := {} ## вид -> толпа на каждый вариант модели
-var _shot_starts := {} ## Shot -> откуда вылетел
+var _shot_starts := {} ## Shot -> откуда вылетел: { pos, y }
 var _shot_crowds := {}
 var _sparks: Sparks
 var _mist: MeshInstance3D
@@ -62,6 +69,7 @@ func setup(p_battle: Battle) -> void:
 	_tower_nodes.clear()
 	_blasts.clear()
 	_enemy_looks.clear()
+	_fallen.clear()
 	_shot_starts.clear()
 	_sparks.clear()
 	_waves.clear()
@@ -78,9 +86,7 @@ func setup(p_battle: Battle) -> void:
 	battle.enemy_died.connect(_on_enemy_died)
 	battle.enemy_leaked.connect(func() -> void: _shake = 0.35)
 	battle.shot_landed.connect(_on_shot_landed)
-	battle.tower_fired.connect(func(slot: int) -> void:
-		if _tower_nodes.has(slot):
-			_tower_nodes[slot].recoil = 1.0)
+	battle.tower_fired.connect(_on_tower_fired)
 
 
 # --- Перевод координат ---
@@ -107,16 +113,38 @@ func slot_at(point: Vector2) -> int:
 	return -1
 
 
+## Приближает камеру к точке под мышкой. factor меньше 1 приближает, больше 1 отдаляет.
+func zoom(point: Vector2, factor: float) -> void:
+	var ray := _camera.project_ray_normal(point)
+	var under := _camera_at + ray * (-_camera_at.y / ray.y)
+	var y := clampf(_camera_goal.y * factor, NEAREST, _camera_home.y)
+	var goal := under + (_camera_goal - under) * (y / _camera_goal.y)
+	# Чем дальше камера, тем ближе она к обычному месту, поэтому поле не теряется
+	var share := y / _camera_home.y
+	if share > 0.995:
+		_camera_goal = _camera_home
+		return
+	var focus := (goal - _camera_home * share) / (1.0 - share)
+	_camera_goal = _camera_home * share + Vector3(clampf(focus.x, 1.0, 31.5), 0, clampf(focus.z, 1.0, 18.0)) * (1.0 - share)
+
+
 # --- Каждый кадр ---
 
 ## Время боя: на паузе не вызывается.
 func advance(dt: float) -> void:
 	_time += dt
 	_shake = maxf(0.0, _shake - dt)
-	_camera.position = _camera_home + Vector3(sin(_time * 71.0), cos(_time * 57.0), 0) * _shake * 0.4
-	_flag.rotation.y = 0.35 + sin(_time * 3.0) * 0.3
-	for slot: int in _tower_nodes:
-		_tower_nodes[slot].recoil = maxf(0.0, _tower_nodes[slot].recoil - dt * (1.5 if _tower_nodes[slot].arm != null else 6.0))
+	_camera.position = _camera_at + Vector3(sin(_time * 71.0), cos(_time * 57.0), 0) * _shake * 0.4
+	for item: Dictionary in _tower_nodes.values():
+		for i in item.since.size():
+			item.since[i] += dt
+		var cooldown: float = battle.rules.towers[item.kind].cooldown
+		var busy: bool = item.since.min() < cooldown + 0.5
+		item.rest = move_toward(item.rest, 0.0 if busy else 1.0, dt * (14.0 if busy else 3.0))
+		item.flash = maxf(0.0, item.flash - dt * 2.5)
+	for item: Dictionary in _enemy_looks.values():
+		item.hit = maxf(0.0, item.hit - dt * 4.5)
+	_age_fallen(dt)
 	for i in WAVES:
 		_waves[i].z += dt
 	for flash in _flashes:
@@ -140,6 +168,9 @@ func advance(dt: float) -> void:
 func _process(dt: float) -> void:
 	if battle == null:
 		return
+	_camera_at = _camera_at.lerp(_camera_goal, 1.0 - exp(-dt * 12.0))
+	if _shake <= 0.0:
+		_camera.position = _camera_at
 	_show_slots()
 	_show_towers(dt)
 	_show_enemies()
@@ -163,57 +194,75 @@ func _show_towers(dt: float) -> void:
 			_burst(_tower_nodes[slot].node.position + Vector3.UP * 0.5, Look.STONE, 8)
 			_tower_nodes[slot].node.queue_free()
 			_tower_nodes.erase(slot)
+	for crowd: Crowd in _crew_crowds.values():
+		crowd.begin()
 	for slot: int in battle.towers:
 		var tower: Battle.Tower = battle.towers[slot]
-		if not _tower_nodes.has(slot) or _tower_nodes[slot].level != tower.level:
+		if not _tower_nodes.has(slot) or _tower_nodes[slot].model.level != tower.level:
 			_make_tower(slot, tower)
 		var item: Dictionary = _tower_nodes[slot]
 		# Новая постройка вырастает с небольшим отскоком
 		item.age = minf(item.age + dt * 3.0, 1.0)
 		var k: float = item.age - 1.0
-		var grow := 1.0 + 2.7 * k * k * k + 1.7 * k * k
-		item.node.scale = Vector3(1, maxf(grow, 0.05), 1)
-		if item.spin:
-			item.top.rotation.y = _time * 1.2
-			item.top.position.y = item.top_y + sin(_time * 2.0 + slot) * 0.06
-			item.top.scale = Vector3.ONE * (1.0 + item.recoil * 0.25)
+		var grow := maxf(1.0 + 2.7 * k * k * k + 1.7 * k * k, 0.05)
+		item.node.scale = Vector3(1, grow, 1)
+		if item.model.spin:
+			item.yaw = _time * 0.8
 		else:
-			item.top.rotation.y = lerp_angle(item.top.rotation.y, -tower.aim.angle(), minf(1.0, dt * 14.0))
-			item.top.position = Vector3(0, item.top_y, 0) - item.top.basis.x * item.recoil * 0.06
-			if item.arm != null:
-				# Рычаг бросает вверх и медленно возвращается
-				item.arm.rotation.z = lerpf(0.35, -1.35, smoothstep(0.0, 1.0, item.recoil))
+			item.yaw = lerp_angle(item.yaw, -tower.aim.angle(), minf(1.0, dt * 14.0))
+		var turn := Basis(Vector3.UP, item.yaw)
+		var rig: Rig = item.rig
+		# Стрелки бьют по очереди, поэтому у каждого есть время достать новую стрелу
+		var reload: float = battle.rules.towers[tower.kind].cooldown * item.since.size()
+		for i in item.since.size():
+			var place: Vector3 = Vector3(0, item.model.top_y, 0) + turn * item.model.crew[i]
+			if item.model.spin:
+				place.y += sin(_time * 1.6 + slot) * 0.05
+			var idle := fposmod(_time * 0.22 + slot * 0.37 + i * 0.41, 1.0)
+			item.crowd.put(Transform3D(turn, item.node.position + place * Vector3(1, grow, 1)),
+				Rig.data(0.0, item.flash, rig.at("fire", item.since[i] / reload), rig.at("idle", idle), item.rest))
+	for crowd: Crowd in _crew_crowds.values():
+		crowd.end()
 
 
 func _make_tower(slot: int, tower: Battle.Tower) -> void:
-	var aim := -tower.aim.angle()
+	var yaw := -tower.aim.angle()
 	if _tower_nodes.has(slot):
-		aim = _tower_nodes[slot].top.rotation.y
+		yaw = _tower_nodes[slot].yaw
 		_tower_nodes[slot].node.queue_free()
 	var model := Towers.build(tower.kind, tower.level)
-	var node := Node3D.new()
+	model.level = tower.level
+	var node := _instance(model.base, self)
+	node.layers |= CASTERS
 	node.position = to_world(tower.pos)
-	add_child(node)
-	_instance(model.base, node).layers |= CASTERS
-	var top := _instance(model.top, node)
-	top.layers |= CASTERS
-	top.position.y = model.top_y
-	top.rotation.y = aim
-	var arm: MeshInstance3D = null
-	if model.has("arm"):
-		arm = _instance(model.arm, top)
-		arm.layers |= CASTERS
-		arm.position = model.arm_at
-	_tower_nodes[slot] = { "node": node, "top": top, "arm": arm, "top_y": model.top_y, "spin": model.spin,
-		"level": tower.level, "age": 0.0 if tower.level == 1 else 0.45, "recoil": 0.0 }
+	var crew := Crew.get_model(tower.kind, tower.level)
+	if not _crew_crowds.has(crew.mesh):
+		_crew_crowds[crew.mesh] = _crowd(Crowd.new(crew.mesh, battle.slots.size() * 3, false, true), crew.rig.material, CASTERS)
+	var since: Array[float] = []
+	for place in model.crew:
+		since.append(99.0)
+	_tower_nodes[slot] = { "node": node, "kind": tower.kind, "model": model, "rig": crew.rig, "crowd": _crew_crowds[crew.mesh], "yaw": yaw,
+		"age": 0.0 if tower.level == 1 else 0.45, "since": since, "next": 0, "rest": 1.0, "flash": 0.0 }
 	_burst(node.position + Vector3.UP * 0.3, Look.PAPER, 8)
+
+
+func _on_tower_fired(slot: int) -> void:
+	if not _tower_nodes.has(slot):
+		return
+	var item: Dictionary = _tower_nodes[slot]
+	var who: int = item.next % item.since.size()
+	item.since[who] = 0.0
+	item.next = who + 1
+	item.flash = 0.95 if item.kind == "rune" else 0.0
+	var place: Vector3 = Basis(Vector3.UP, item.yaw) * item.model.crew[who]
+	_shot_starts[battle.shots.back()] = { "pos": battle.shots.back().pos + Vector2(place.x, place.z) / SCALE, "y": item.model.muzzle }
 
 
 func _show_enemies() -> void:
 	for enemy: Battle.Enemy in _enemy_looks.keys():
 		if enemy.health <= 0.0 or enemy not in battle.enemies:
 			if enemy.health <= 0.0:
-				_burst(_enemy_looks[enemy].spot + Vector3.UP * 0.4, Look.ENEMY[enemy.kind], 14 if enemy.kind != "troll" else 30)
+				_fall(enemy)
 			_enemy_looks.erase(enemy)
 	for crowds: Array in _enemy_crowds.values():
 		for crowd: Crowd in crowds:
@@ -221,21 +270,56 @@ func _show_enemies() -> void:
 	for enemy in battle.enemies:
 		if not _enemy_looks.has(enemy):
 			var crowds: Array = _enemy_crowds[enemy.kind]
-			_enemy_looks[enemy] = { "crowd": crowds[_spawned % crowds.size()], "phase": _spawned * 1.7, "ice": 0.0 }
+			_enemy_looks[enemy] = { "crowd": crowds[_spawned % crowds.size()], "phase": _spawned * 0.37, "ice": 0.0, "hit": 0.0, "health": enemy.health,
+				"aside": 0.0 if enemy.kind == "troll" else sin(_spawned * 2.4) * 0.24 }
 			_spawned += 1
 		var item: Dictionary = _enemy_looks[enemy]
-		var ahead := battle.road.sample_baked(enemy.distance + 6.0) - battle.road.sample_baked(enemy.distance - 6.0)
-		var heavy := enemy.kind == "troll"
-		var stride := enemy.distance * (0.07 if heavy else 0.1)
-		var hop := absf(sin(stride))
-		item.spot = to_world(enemy.pos, 0.07 + hop * (0.03 if heavy else 0.08))
+		if enemy.health < item.health:
+			item.hit = 1.0
+			item.health = enemy.health
+		var ahead := battle.road.sample_baked(enemy.distance + 8.0) - battle.road.sample_baked(enemy.distance - 8.0)
+		item.turn = Basis(Vector3.UP, -ahead.angle()).scaled(Vector3.ONE * Enemies.SIZE[enemy.kind])
+		item.spot = to_world(enemy.pos, 0.07) + item.turn.z.normalized() * item.aside
 		item.ice = move_toward(item.ice, 1.0 if enemy.slow_left > 0.0 else 0.0, 0.08)
-		var turn := Basis.from_euler(Vector3(sin(stride) * 0.08, -ahead.angle(), 0))
-		turn = turn * Basis.from_scale(Vector3(1.0 - hop * 0.04, 1.0 + hop * 0.08, 1.0 - hop * 0.04) * (1.0 if heavy else 1.2))
-		item.crowd.put(Transform3D(turn, item.spot), Color(item.ice, stride + item.phase, 0, 0))
+		var rig := Enemies.rig(enemy.kind)
+		# Шаг привязан к пройденному пути, поэтому ноги не скользят, а замедленный враг шагает реже
+		item.pose = rig.at("walk", fposmod(enemy.distance * SCALE / Enemies.CYCLE[enemy.kind] + item.phase, 1.0))
+		var flinch: float = item.hit * (0.3 if enemy.kind == "troll" else 0.6)
+		item.crowd.put(Transform3D(item.turn, item.spot), Rig.data(item.ice, item.hit * item.hit, item.pose, rig.at("hurt", 0.0), flinch))
+	for body in _fallen:
+		var rig := Enemies.rig(body.kind)
+		var t: float = body.age / Enemies.FALL_SECONDS[body.kind]
+		var sink := maxf(0.0, body.age - 1.9)
+		body.crowd.put(Transform3D(body.turn, body.spot - Vector3.UP * sink * 0.8),
+			Rig.data(body.ice, maxf(0.0, 0.7 - body.age * 5.0), rig.at(body.clip, t), body.pose, maxf(0.0, 1.0 - body.age * 9.0)))
 	for crowds: Array in _enemy_crowds.values():
 		for crowd: Crowd in crowds:
 			crowd.end()
+
+
+## Погибший враг остаётся на поле телом, правила боя его уже забыли.
+func _fall(enemy: Battle.Enemy) -> void:
+	var item: Dictionary = _enemy_looks[enemy]
+	if not item.has("spot"):
+		return
+	var clips: Array = Enemies.FALLS[enemy.kind]
+	_fallen.append({ "kind": enemy.kind, "crowd": item.crowd, "turn": item.turn, "spot": item.spot, "ice": item.ice, "pose": item.pose,
+		"clip": clips[_fallen.size() % clips.size()], "age": 0.0, "landed": false })
+
+
+func _age_fallen(dt: float) -> void:
+	for body: Dictionary in _fallen.duplicate():
+		body.age += dt
+		if not body.landed and body.age > Enemies.FALL_SECONDS[body.kind] * (0.7 if body.kind == "troll" else 0.6):
+			body.landed = true
+			var heavy: bool = body.kind == "troll"
+			_burst(body.spot + body.turn.x * (0.7 if heavy else 0.0) + Vector3.UP * 0.1, Look.ROAD_EDGE, 30 if heavy else 8)
+			if heavy: # тяжёлое тело сотрясает землю
+				_waves[_next_wave] = Vector4(body.spot.x, body.spot.z, 0.0, 0.16)
+				_next_wave = (_next_wave + 1) % WAVES
+				_shake = maxf(_shake, 0.12)
+		if body.age > 3.2:
+			_fallen.erase(body)
 
 
 func _show_shots() -> void:
@@ -246,11 +330,12 @@ func _show_shots() -> void:
 		crowd.begin()
 	for shot in battle.shots:
 		if not _shot_starts.has(shot):
-			_shot_starts[shot] = shot.pos
-		var start: Vector2 = _shot_starts[shot]
+			_shot_starts[shot] = { "pos": shot.pos, "y": 1.3 }
+		var start: Vector2 = _shot_starts[shot].pos
 		var t := clampf(start.distance_to(shot.pos) / maxf(start.distance_to(shot.point), 1.0), 0.0, 1.0)
 		# Снаряд спускается с башни, ядро летит дугой
-		var y := lerpf(1.3, 0.4, t) + (sin(t * PI) * 1.1 if shot.kind == "catapult" else 0.0)
+		var arc := 1.1 if shot.kind == "catapult" else 0.0
+		var y := lerpf(_shot_starts[shot].y, 0.5, t) + sin(t * PI) * arc
 		var turn := Basis.from_euler(Vector3(0, -shot.pos.angle_to_point(shot.point), -0.25))
 		_shot_crowds[shot.kind].put(Transform3D(turn, to_world(shot.pos, y)))
 	for crowd: Crowd in _shot_crowds.values():
@@ -274,7 +359,9 @@ func _show_range() -> void:
 func _draw_overlay() -> void:
 	for enemy in battle.enemies:
 		if enemy.health < enemy.max_health:
-			var p := _camera.unproject_position(to_world(enemy.pos, { "goblin": 1.55, "wolf": 1.35, "troll": 1.95 }[enemy.kind]))
+			if not _enemy_looks.has(enemy):
+				continue
+			var p := _camera.unproject_position(_enemy_looks[enemy].spot + Vector3.UP * { "goblin": 1.6, "wolf": 1.3, "troll": 2.0 }[enemy.kind])
 			var w := enemy.radius * 2.0 + 8.0
 			var bar := Rect2(p + Vector2(-w / 2.0, -3), Vector2(w, 6))
 			_overlay.draw_rect(bar.grow(1.5), Look.INK)
@@ -350,6 +437,8 @@ func _make_world() -> void:
 	add_child(_camera)
 	_camera.look_at_from_position(Vector3(16.35, 28.0, 32.6), Vector3(16.35, 0, 9.1))
 	_camera_home = _camera.position
+	_camera_goal = _camera_home
+	_camera_at = _camera_home
 
 	add_child(World.sun(true))
 	var world := WorldEnvironment.new()
@@ -374,6 +463,7 @@ func _make_world() -> void:
 	_castle.position = to_world(battle.road.sample_baked(battle.road.get_baked_length()))
 	_flag = _instance(World.flag(), _castle)
 	_flag.position = Vector3(0.3, 4.5, 0)
+	_materials.append(Shape.material()) # флаги полощутся
 	_plant(noise)
 	_raise(_castle.position, 1.4, 1.2, 1.2)
 	_raise(_castle.position + Vector3(0.3, 0, 0), 0.7, 4.2, 1.5)
@@ -388,12 +478,8 @@ func _make_world() -> void:
 		node.position = to_world(slot)
 		_slot_nodes.append(node)
 	for kind: String in battle.rules.enemies:
-		var skin := _shader("enemy")
-		skin.set_shader_parameter("hip", Enemies.HIP[kind])
-		skin.set_shader_parameter("stride", 0.2 if kind == "goblin" else 0.24)
-		skin.set_shader_parameter("four_legs", kind == "wolf")
 		_enemy_crowds[kind] = range(Enemies.VARIANTS).map(func(v: int) -> Crowd:
-			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), skin, CASTERS))
+			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), Enemies.rig(kind).material, CASTERS))
 	for kind: String in battle.rules.towers:
 		_shot_crowds[kind] = _crowd(Crowd.new(Towers.shot(kind), 128))
 

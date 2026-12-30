@@ -1,9 +1,16 @@
 shader_type spatial;
-// Башни, замок, снаряды и осколки: обычный PBR без displacement.
+// Башни, замок, снаряды и осколки: обычный PBR, движется только ткань.
 #include "res://shaders/common.gdshaderinc"
 #include "res://shaders/pbr.gdshaderinc"
 
 void vertex() {
+	// Ткань полощется: CUSTOM0.y растёт от древка к свободному краю
+	if (CUSTOM0.y > 0.0) {
+		vec3 spot = NODE_POSITION_WORLD;
+		float wave = sin(time * 7.0 + spot.x * 3.0 + spot.z - CUSTOM0.y * 5.0) + 0.4 * sin(time * 11.0 - CUSTOM0.y * 8.0);
+		VERTEX += NORMAL * sign(NORMAL.z + NORMAL.x * 0.01) * wave * CUSTOM0.y * 0.07;
+		VERTEX.y -= CUSTOM0.y * CUSTOM0.y * 0.05;
+	}
 	model_pos = VERTEX;
 	model_normal = NORMAL;
 	to_view = MODELVIEW_NORMAL_MATRIX;

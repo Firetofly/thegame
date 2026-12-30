@@ -19,7 +19,8 @@ Tower defence для Steam на Godot 4.8 (GDScript). Автор пробует 
 - `levels/level_1.tscn`: дорога и площадки, их можно двигать мышкой в редакторе Godot.
 - `scripts/battle.gd`: правила боя, без картинки. `scripts/field.gd` показывает бой в 3D, `scripts/hud.gd` кнопки, `scripts/main.gd` связывает и принимает ввод.
 - `scripts/models/`: модели строятся кодом. `shape.gd` это конструктор из простых частей, остальные файлы собирают башни, врагов и окружение. Перёд модели смотрит вдоль оси X.
-- `shaders/`: displacement земли, растений, дороги и врагов, общие функции в `common.gdshaderinc`. Время и волны передаёт `field.gd`, чтобы на паузе всё замирало.
+- `scripts/models/rig.gd`: скелет. Движения (`clip`) описаны рядом с моделями в `enemy_models.gd` и `crew_models.gd` (живые части башен), их проигрывает `shaders/rig.gdshader`. Если меняешь длину шага, поправь `CYCLE`, иначе ноги скользят.
+- `shaders/`: displacement земли, растений и дороги, общие функции в `common.gdshaderinc`. Время и волны передаёт `field.gd`, чтобы на паузе всё замирало.
 - PBR: вещества перечислены в начале `scripts/models/shape.gd` (`surface` у следующей части), расчёт в `shaders/pbr.gdshaderinc`. Солнце, тени и небо для отражений в `scripts/models/world_models.gd`.
 - `scripts/crowd.gd`: GPU instancing. Всё, чего на поле много, рисуй через него, а не отдельными узлами.
 - `scripts/sparks.gd`: все частицы (GPUParticles3D). `shaders/mist.gdshader` туман со светом, `shaders/blast.gdshader` облако взрыва, оба через raymarching.

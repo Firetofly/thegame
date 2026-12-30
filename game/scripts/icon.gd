@@ -4,6 +4,9 @@ extends Control
 const Look = preload("res://scripts/look.gd")
 const Towers = preload("res://scripts/models/tower_models.gd")
 const Enemies = preload("res://scripts/models/enemy_models.gd")
+const Crew = preload("res://scripts/models/crew_models.gd")
+const Rig = preload("res://scripts/models/rig.gd")
+const Crowd = preload("res://scripts/crowd.gd")
 const World = preload("res://scripts/models/world_models.gd")
 
 static var _studios := {} ## вид -> SubViewport с моделью, снимается один раз
@@ -44,24 +47,14 @@ func _make_studio() -> SubViewport:
 	var span := 2.1
 	if Look.TOWER.has(kind):
 		var model := Towers.build(kind, 1)
-		for part: String in ["base", "top"]:
-			var node := MeshInstance3D.new()
-			node.mesh = model[part]
-			if part == "top":
-				node.position.y = model.top_y
-				node.rotation.y = -0.6
-			studio.add_child(node)
-			if part == "top" and model.has("arm"):
-				var arm := MeshInstance3D.new()
-				arm.mesh = model.arm
-				arm.position = model.arm_at
-				arm.rotation.z = 0.35
-				node.add_child(arm)
-	else:
 		var node := MeshInstance3D.new()
-		node.mesh = Enemies.build(kind, 1)
-		node.rotation.y = -0.9
+		node.mesh = model.base
 		studio.add_child(node)
+		var crew := Crew.get_model(kind, 1)
+		_pose(studio, crew.mesh, crew.rig, crew.rig.at("fire", 1.0), Transform3D(Basis(Vector3.UP, -0.6), Vector3(0, model.top_y, 0)))
+	else:
+		var rig := Enemies.rig(kind)
+		_pose(studio, Enemies.build(kind, 1), rig, rig.at("walk", 0.55), Transform3D(Basis(Vector3.UP, -0.9), Vector3.ZERO))
 		middle = 0.75 if kind == "troll" else 0.55
 		span = 2.2 if kind == "troll" else 1.5
 	var camera := Camera3D.new()
@@ -74,6 +67,15 @@ func _make_studio() -> SubViewport:
 	camera.environment = World.air()
 	camera.environment.ambient_light_energy = 0.9
 	return studio
+
+
+func _pose(studio: SubViewport, mesh: Mesh, rig: Rig, row: float, where: Transform3D) -> void:
+	var crowd := Crowd.new(mesh, 1, false, true)
+	crowd.material_override = rig.material
+	crowd.begin()
+	crowd.put(where, Rig.data(0.0, 0.0, row))
+	crowd.end()
+	studio.add_child(crowd)
 
 
 func _draw() -> void:

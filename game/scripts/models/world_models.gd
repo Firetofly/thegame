@@ -296,6 +296,5 @@ static func _spire(s: Shape, p: Vector2, r: float, tall: float, roof: float) -> 
 static func flag() -> Mesh:
 	var s := Shape.new(8)
 	s.surface = Shape.CLOTH
-	s.move(0.35, 0, 0)
-	s.box(Vector3(0.7, 0.3, 0.04), Look.HEART)
+	s.banner(Vector2(0.85, 0.34), Look.HEART, 0.5, 8)
 	return s.mesh()

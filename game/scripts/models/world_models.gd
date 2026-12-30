@@ -7,38 +7,21 @@ const WALL := Color("dccfb4")
 const TRUNK := Color("80573a")
 
 
-## Земля. flat(точка) отвечает, сколько метров до ближайшей дороги или площадки: рядом с ними ровно.
-static func ground(area: Rect2, cell: float, flat: Callable, p_seed: int) -> Mesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = p_seed
-	noise.frequency = 0.09
-	var s := Shape.new(p_seed)
-	var columns := int(area.size.x / cell)
-	var rows := int(area.size.y / cell)
-	var points: Array[Vector3] = []
-	for z in rows + 1:
-		for x in columns + 1:
-			var p := area.position + Vector2(x, z) * cell
-			if x > 0 and z > 0 and x < columns and z < rows:
-				p += Vector2(s.rng.randf_range(-0.25, 0.25), s.rng.randf_range(-0.25, 0.25)) * cell
-			points.append(Vector3(p.x, height(p, flat, noise), p.y))
-	for z in rows:
-		for x in columns:
-			var i := z * (columns + 1) + x
-			var a := points[i]
-			var b := points[i + 1]
-			var c := points[i + columns + 2]
-			var d := points[i + columns + 1]
-			for face: Array in [[a, b, c], [a, c, d]]:
-				var m: Vector3 = (face[0] + face[1] + face[2]) / 3.0
-				var tone := clampf(0.5 + noise.get_noise_2d(m.x * 2.5 + 50.0, m.z * 2.5) * 1.1 + s.rng.randf_range(-0.12, 0.12), 0.0, 1.0)
-				s.tri(face[0], face[1], face[2], Look.GRASS_DARK.lerp(Look.GRASS_LIGHT, tone))
-	return s.mesh()
+## Карта высот для шейдера земли. r: высота в метрах, g: оттенок травы.
+## flat(точка) отвечает, сколько метров до ближайшей дороги или площадки: рядом с ними ровно.
+static func relief(area: Rect2, cell: float, flat: Callable, noise: FastNoiseLite) -> ImageTexture:
+	var image := Image.create_empty(int(area.size.x / cell) + 1, int(area.size.y / cell) + 1, false, Image.FORMAT_RGH)
+	for y in image.get_height():
+		for x in image.get_width():
+			var p := area.position + Vector2(x, y) * cell
+			var tone := 0.5 + noise.get_noise_2d(p.x * 2.5 + 50.0, p.y * 2.5) * 1.1
+			image.set_pixel(x, y, Color(height(p, flat, noise), tone, 0))
+	return ImageTexture.create_from_image(image)
 
 
 static func height(p: Vector2, flat: Callable, noise: FastNoiseLite) -> float:
 	var away := smoothstep(1.0, 5.0, flat.call(p))
-	return away * (0.12 + 1.6 * maxf(0.0, noise.get_noise_2d(p.x, p.y) + 0.12))
+	return away * (0.12 + 2.4 * maxf(0.0, noise.get_noise_2d(p.x, p.y) + 0.12))
 
 
 ## Дорога: лента вдоль кривой с неровным краем и камешками по бокам.
@@ -102,15 +85,24 @@ static func rock(variant: int) -> Mesh:
 	return s.mesh()
 
 
-static func tuft(variant: int) -> Mesh:
+static func grass(variant: int) -> Mesh:
 	var s := Shape.new(500 + variant)
-	for i in 5:
+	for i in 4:
 		var a := s.rng.randf() * TAU
-		s.place(Vector3(cos(a), 0, sin(a)) * 0.1, Vector3(sin(a) * 0.4, 0, -cos(a) * 0.4))
-		s.lathe([Vector2(0.035, -0.05), Vector2(0, s.rng.randf_range(0.2, 0.34))], 3, [Look.GRASS_DARK.darkened(0.08)])
-	if variant % 2 == 0:
-		s.move(0.05, 0.3, 0)
-		s.ball(Vector3(0.09, 0.05, 0.09), [Look.PAPER, Look.COIN, Color("e88fa0")][variant / 2 % 3], 0)
+		s.place(Vector3(cos(a), 0, sin(a)) * 0.09, Vector3(sin(a) * 0.4, 0, -cos(a) * 0.4))
+		s.lathe([Vector2(0.035, -0.05), Vector2(0, s.rng.randf_range(0.2, 0.36))], 3, [Look.GRASS_DARK.lerp(Look.GRASS_LIGHT, s.rng.randf_range(-0.5, 0.6))])
+	return s.mesh()
+
+
+static func flower(variant: int) -> Mesh:
+	var s := Shape.new(600 + variant)
+	for i in 3:
+		var p := Vector2.from_angle(s.rng.randf() * TAU) * 0.16
+		var h := s.rng.randf_range(0.22, 0.36)
+		s.move(p.x, 0, p.y)
+		s.lathe([Vector2(0.02, -0.05), Vector2(0.015, h)], 3, [Look.GRASS_DARK])
+		s.move(p.x, h, p.y)
+		s.ball(Vector3(0.09, 0.05, 0.09), [Look.PAPER, Look.COIN, Color("e88fa0")][variant % 3], 0)
 	return s.mesh()
 
 

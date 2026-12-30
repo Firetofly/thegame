@@ -8,9 +8,12 @@ const Shape = preload("res://scripts/models/shape.gd")
 const Towers = preload("res://scripts/models/tower_models.gd")
 const Enemies = preload("res://scripts/models/enemy_models.gd")
 const World = preload("res://scripts/models/world_models.gd")
+const Crowd = preload("res://scripts/crowd.gd")
 const SCALE := 1.0 / 40.0
 const AREA := Rect2(-14, -16, 60, 42)
 const SLOT_REACH := 0.95
+const CELL := 0.4 ## шаг сетки земли, метров
+const WAVES := 6 ## столько же в shaders/common.gdshaderinc
 
 var battle: Battle
 var hovered_slot := -1
@@ -26,14 +29,17 @@ var _range: MeshInstance3D
 var _slot_nodes: Array[MeshInstance3D] = []
 var _slot_meshes: Array[Mesh] = []
 var _tower_nodes := {} ## площадка -> { node, top, kind, level, age, recoil, spin }
-var _enemy_nodes := {} ## Enemy -> MeshInstance3D
-var _enemy_meshes := {} ## вид -> варианты моделей
-var _shot_nodes := {} ## Shot -> { node, start }
-var _shot_meshes := {}
-var _pieces: Array[Dictionary] = [] ## осколки и вспышки
+var _enemy_looks := {} ## Enemy -> { crowd, phase, spot }
+var _enemy_crowds := {} ## вид -> толпа на каждый вариант модели
+var _shot_starts := {} ## Shot -> откуда вылетел
+var _shot_crowds := {}
+var _bits: Crowd ## все осколки
+var _pieces: Array[Dictionary] = [] ## осколки: pos, turn, speed, size, color, age, life
+var _blasts: Array[Dictionary] = []
+var _waves: Array[Vector4] = [] ## волны по земле: x, z, возраст, сила
+var _next_wave := 0
 var _popups: Array[Dictionary] = [] ## надписи «+7»
-var _bits := {} ## цвет -> сетка осколка
-var _ice: StandardMaterial3D
+var _materials: Array[ShaderMaterial] = [] ## им нужны время и волны
 var _spawned := 0
 var _overlay: Node2D
 
@@ -42,13 +48,18 @@ func setup(p_battle: Battle) -> void:
 	battle = p_battle
 	if _camera == null:
 		_make_world()
-	for group: Dictionary in [_enemy_nodes, _shot_nodes, _tower_nodes]:
-		for item: Variant in group.values():
-			(item.node if item is Dictionary else item).queue_free()
-		group.clear()
-	for piece in _pieces:
-		piece.node.queue_free()
+	for item: Dictionary in _tower_nodes.values():
+		item.node.queue_free()
+	for blast in _blasts:
+		blast.node.queue_free()
+	_tower_nodes.clear()
+	_blasts.clear()
+	_enemy_looks.clear()
+	_shot_starts.clear()
 	_pieces.clear()
+	_waves.clear()
+	for i in WAVES:
+		_waves.append(Vector4.ZERO)
 	_popups.clear()
 	_shake = 0.0
 	hovered_slot = -1
@@ -96,23 +107,26 @@ func advance(dt: float) -> void:
 	_flag.rotation.y = 0.35 + sin(_time * 3.0) * 0.3
 	for slot: int in _tower_nodes:
 		_tower_nodes[slot].recoil = maxf(0.0, _tower_nodes[slot].recoil - dt * 6.0)
-	for piece: Dictionary in _pieces.duplicate():
-		piece.age += dt
-		var t: float = piece.age / piece.life
+	for i in WAVES:
+		_waves[i].z += dt
+	for blast: Dictionary in _blasts.duplicate():
+		blast.age += dt
+		var t: float = blast.age / 0.3
 		if t >= 1.0:
-			piece.node.queue_free()
-			_pieces.erase(piece)
-		elif piece.has("radius"):
-			piece.node.scale = Vector3(1, 0.55, 1) * piece.radius * (0.35 + 0.65 * sqrt(t))
-			piece.material.albedo_color.a = 0.55 * (1.0 - t)
+			blast.node.queue_free()
+			_blasts.erase(blast)
 		else:
-			piece.speed.y -= 14.0 * dt
-			piece.node.position += piece.speed * dt
-			if piece.node.position.y < 0.1:
-				piece.node.position.y = 0.1
-				piece.speed *= 0.4
-			piece.node.rotation += Vector3(5, 3, 4) * dt
-			piece.node.scale = Vector3.ONE * piece.size * (1.0 - t * t)
+			blast.node.scale = Vector3(1, 0.55, 1) * blast.radius * (0.35 + 0.65 * sqrt(t))
+			blast.material.albedo_color.a = 0.55 * (1.0 - t)
+	for piece in _pieces:
+		piece.age += dt
+		piece.speed.y -= 14.0 * dt
+		piece.pos += piece.speed * dt
+		if piece.pos.y < 0.1:
+			piece.pos.y = 0.1
+			piece.speed *= 0.4
+		piece.turn += Vector3(5, 3, 4) * dt
+	_pieces = _pieces.filter(func(piece: Dictionary) -> bool: return piece.age < piece.life)
 	for popup: Dictionary in _popups.duplicate():
 		popup.age += dt
 		if popup.age > 0.8:
@@ -126,7 +140,11 @@ func _process(dt: float) -> void:
 	_show_towers(dt)
 	_show_enemies()
 	_show_shots()
+	_show_bits()
 	_show_range()
+	for material in _materials:
+		material.set_shader_parameter("time", _time)
+		material.set_shader_parameter("waves", _waves)
 	_overlay.queue_redraw()
 
 
@@ -180,42 +198,60 @@ func _make_tower(slot: int, tower: Battle.Tower) -> void:
 
 
 func _show_enemies() -> void:
-	for enemy: Battle.Enemy in _enemy_nodes.keys():
-		if enemy not in battle.enemies:
+	for enemy: Battle.Enemy in _enemy_looks.keys():
+		if enemy.health <= 0.0 or enemy not in battle.enemies:
 			if enemy.health <= 0.0:
-				_burst(_enemy_nodes[enemy].position + Vector3.UP * 0.4, Look.ENEMY[enemy.kind], 10 if enemy.kind != "tank" else 18)
-			_enemy_nodes[enemy].queue_free()
-			_enemy_nodes.erase(enemy)
+				_burst(_enemy_looks[enemy].spot + Vector3.UP * 0.4, Look.ENEMY[enemy.kind], 14 if enemy.kind != "tank" else 30)
+			_enemy_looks.erase(enemy)
+	for crowds: Array in _enemy_crowds.values():
+		for crowd: Crowd in crowds:
+			crowd.begin()
 	for enemy in battle.enemies:
-		if not _enemy_nodes.has(enemy):
-			var models: Array = _enemy_meshes[enemy.kind]
-			_enemy_nodes[enemy] = _instance(models[_spawned % models.size()], self)
+		if not _enemy_looks.has(enemy):
+			var crowds: Array = _enemy_crowds[enemy.kind]
+			_enemy_looks[enemy] = { "crowd": crowds[_spawned % crowds.size()], "phase": _spawned * 1.7, "ice": 0.0 }
 			_spawned += 1
-		var node: MeshInstance3D = _enemy_nodes[enemy]
+		var item: Dictionary = _enemy_looks[enemy]
 		var ahead := battle.road.sample_baked(enemy.distance + 6.0) - battle.road.sample_baked(enemy.distance - 6.0)
-		var stride := enemy.distance * (0.1 if enemy.kind != "tank" else 0.07)
+		var heavy := enemy.kind == "tank"
+		var stride := enemy.distance * (0.07 if heavy else 0.1)
 		var hop := absf(sin(stride))
-		node.position = to_world(enemy.pos, 0.07 + hop * (0.16 if enemy.kind != "tank" else 0.04))
-		node.rotation = Vector3(sin(stride) * 0.08, -ahead.angle(), 0)
-		node.scale = Vector3(1.0 - hop * 0.04, 1.0 + hop * 0.08, 1.0 - hop * 0.04)
-		node.material_overlay = _ice if enemy.slow_left > 0.0 else null
+		item.spot = to_world(enemy.pos, 0.07 + hop * (0.04 if heavy else 0.16))
+		item.ice = move_toward(item.ice, 1.0 if enemy.slow_left > 0.0 else 0.0, 0.08)
+		var turn := Basis.from_euler(Vector3(sin(stride) * 0.08, -ahead.angle(), 0))
+		turn = turn * Basis.from_scale(Vector3(1.0 - hop * 0.04, 1.0 + hop * 0.08, 1.0 - hop * 0.04))
+		item.crowd.put(Transform3D(turn, item.spot), Color(item.ice, item.phase, 0, 0))
+	for crowds: Array in _enemy_crowds.values():
+		for crowd: Crowd in crowds:
+			crowd.end()
 
 
 func _show_shots() -> void:
-	for shot: Battle.Shot in _shot_nodes.keys():
+	for shot: Battle.Shot in _shot_starts.keys():
 		if shot not in battle.shots:
-			_shot_nodes[shot].node.queue_free()
-			_shot_nodes.erase(shot)
+			_shot_starts.erase(shot)
+	for crowd: Crowd in _shot_crowds.values():
+		crowd.begin()
 	for shot in battle.shots:
-		if not _shot_nodes.has(shot):
-			_shot_nodes[shot] = { "node": _instance(_shot_meshes[shot.kind], self), "start": shot.pos }
-		var item: Dictionary = _shot_nodes[shot]
-		var total: float = item.start.distance_to(shot.point)
-		var t := clampf(item.start.distance_to(shot.pos) / maxf(total, 1.0), 0.0, 1.0)
+		if not _shot_starts.has(shot):
+			_shot_starts[shot] = shot.pos
+		var start: Vector2 = _shot_starts[shot]
+		var t := clampf(start.distance_to(shot.pos) / maxf(start.distance_to(shot.point), 1.0), 0.0, 1.0)
 		# Снаряд спускается с башни, ядро летит дугой
 		var y := lerpf(1.3, 0.4, t) + (sin(t * PI) * 1.1 if shot.kind == "cannon" else 0.0)
-		item.node.position = to_world(shot.pos, y)
-		item.node.rotation = Vector3(0, -shot.pos.angle_to_point(shot.point), -0.25)
+		var turn := Basis.from_euler(Vector3(0, -shot.pos.angle_to_point(shot.point), -0.25))
+		_shot_crowds[shot.kind].put(Transform3D(turn, to_world(shot.pos, y)))
+	for crowd: Crowd in _shot_crowds.values():
+		crowd.end()
+
+
+func _show_bits() -> void:
+	_bits.begin()
+	for piece in _pieces:
+		var t: float = piece.age / piece.life
+		var turn := Basis.from_euler(piece.turn) * Basis.from_scale(Vector3.ONE * piece.size * (1.0 - t * t))
+		_bits.put(Transform3D(turn, piece.pos), piece.color)
+	_bits.end()
 
 
 func _show_range() -> void:
@@ -268,22 +304,18 @@ func _on_shot_landed(pos: Vector2, kind: String, splash: float) -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = to_world(pos, 0.1)
 	node.scale = Vector3.ONE * 0.01
-	_pieces.append({ "node": node, "age": 0.0, "life": 0.3, "radius": splash * SCALE, "material": sphere.material })
+	_blasts.append({ "node": node, "age": 0.0, "radius": splash * SCALE, "material": sphere.material })
+	if kind == "cannon":
+		_waves[_next_wave] = Vector4(pos.x * SCALE, pos.y * SCALE, 0.0, 0.3)
+		_next_wave = (_next_wave + 1) % WAVES
 	_burst(to_world(pos, 0.3), color if kind == "frost" else Look.ROAD_EDGE, 6)
 
 
 func _burst(pos: Vector3, color: Color, count: int) -> void:
-	if not _bits.has(color):
-		var s := Shape.new(2)
-		s.ball(Vector3.ONE * 0.5, color, 0, 0.2)
-		_bits[color] = s.mesh()
 	for i in count:
-		var node := _instance(_bits[color], self)
-		node.position = pos
-		node.scale = Vector3.ONE * 0.01
 		var way := Vector2.from_angle(randf() * TAU) * randf_range(0.8, 2.6)
-		_pieces.append({ "node": node, "age": 0.0, "life": randf_range(0.4, 0.7), "size": randf_range(0.16, 0.34),
-			"speed": Vector3(way.x, randf_range(2.0, 4.5), way.y) })
+		_pieces.append({ "pos": pos, "turn": Vector3.ZERO, "color": color, "age": 0.0, "life": randf_range(0.4, 0.7),
+			"size": randf_range(0.16, 0.34), "speed": Vector3(way.x, randf_range(2.0, 4.5), way.y) })
 
 
 # --- Сборка мира, один раз ---
@@ -314,13 +346,16 @@ func _make_world() -> void:
 	world.environment = air
 	add_child(world)
 
-	_instance(World.ground(AREA, 0.75, _clearance, 4), self)
-	_instance(World.road(battle.road, SCALE), self)
+	var noise := FastNoiseLite.new()
+	noise.seed = 4
+	noise.frequency = 0.09
+	_make_ground(noise)
+	_instance(World.road(battle.road, SCALE), self).material_override = _shader("road")
 	_castle = _instance(World.castle(), self)
 	_castle.position = to_world(battle.road.sample_baked(battle.road.get_baked_length()))
 	_flag = _instance(World.flag(), _castle)
 	_flag.position = Vector3(0.25, 3.66, 0)
-	_plant()
+	_plant(noise)
 
 	_slot_meshes = [Towers.empty_slot(false), Towers.empty_slot(true)]
 	for slot in battle.slots:
@@ -328,10 +363,15 @@ func _make_world() -> void:
 		node.position = to_world(slot)
 		_slot_nodes.append(node)
 	for kind: String in battle.rules.enemies:
-		_enemy_meshes[kind] = range(Enemies.VARIANTS).map(func(v: int) -> Mesh: return Enemies.build(kind, v))
+		var skin := _shader("enemy")
+		skin.set_shader_parameter("jelly", 0.0 if kind == "tank" else 0.05)
+		_enemy_crowds[kind] = range(Enemies.VARIANTS).map(func(v: int) -> Crowd:
+			return _crowd(Crowd.new(Enemies.build(kind, v), 64, false, true), skin))
 	for kind: String in battle.rules.towers:
-		_shot_meshes[kind] = Towers.shot(kind)
-	_ice = _clear_material(Color(Look.TOWER.frost.lightened(0.45), 0.5))
+		_shot_crowds[kind] = _crowd(Crowd.new(Towers.shot(kind), 128))
+	var bit := Shape.new(2)
+	bit.ball(Vector3.ONE * 0.5, Color.WHITE, 0, 0.2)
+	_bits = _crowd(Crowd.new(bit.mesh(), 600, true))
 
 	_range = MeshInstance3D.new()
 	_range.mesh = _range_mesh()
@@ -355,41 +395,68 @@ func _clearance(p: Vector2) -> float:
 	return minf(best, p.distance_to(battle.road.sample_baked(battle.road.get_baked_length()) * SCALE) - 1.7)
 
 
+## Плоская сетка, которую поднимает шейдер ground по карте высот.
+func _make_ground(noise: FastNoiseLite) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = AREA.size
+	plane.subdivide_width = int(AREA.size.x / CELL) - 1
+	plane.subdivide_depth = int(AREA.size.y / CELL) - 1
+	plane.center_offset = Vector3(AREA.get_center().x, 0, AREA.get_center().y)
+	var node := _instance(plane, self)
+	node.custom_aabb = AABB(Vector3(AREA.position.x, -1, AREA.position.y), Vector3(AREA.size.x, 6, AREA.size.y))
+	var material := _shader("ground")
+	material.set_shader_parameter("relief", World.relief(AREA, CELL, _clearance, noise))
+	material.set_shader_parameter("area", Vector4(AREA.position.x, AREA.position.y, AREA.size.x, AREA.size.y))
+	material.set_shader_parameter("cell", CELL)
+	material.set_shader_parameter("dark", Look.GRASS_DARK)
+	material.set_shader_parameter("light", Look.GRASS_LIGHT)
+	node.material_override = material
+
+
 ## Деревья, камни и трава. Высокие деревья не ставим там, где они заслонят дорогу или площадку.
-func _plant() -> void:
+func _plant(noise: FastNoiseLite) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var noise := FastNoiseLite.new()
-	noise.seed = 4
-	noise.frequency = 0.09
 	var kinds: Array[Dictionary] = [
-		{ "model": World.pine, "variants": 4, "count": 260, "gap": 1.0, "behind": 1.7 },
-		{ "model": World.leafy, "variants": 4, "count": 120, "gap": 0.9, "behind": 1.6 },
-		{ "model": World.rock, "variants": 3, "count": 70, "gap": 0.45, "behind": 0.0 },
-		{ "model": World.tuft, "variants": 6, "count": 420, "gap": 0.2, "behind": 0.0 },
+		{ "model": World.pine, "variants": 4, "count": 260, "gap": 1.0, "behind": 1.7, "sway": 0.03 },
+		{ "model": World.leafy, "variants": 4, "count": 120, "gap": 0.9, "behind": 1.6, "sway": 0.05 },
+		{ "model": World.rock, "variants": 3, "count": 70, "gap": 0.45, "behind": 0.0, "sway": 0.0 },
+		{ "model": World.flower, "variants": 6, "count": 260, "gap": 0.25, "behind": 0.0, "sway": 0.7 },
+		{ "model": World.grass, "variants": 4, "count": 9000, "gap": 0.32, "behind": 0.0, "sway": 0.9 },
 	]
 	for kind in kinds:
-		var places := []
+		var crowds: Array[Crowd] = []
+		var material := _shader("plant")
+		material.set_shader_parameter("sway", kind.sway)
 		for v: int in kind.variants:
-			places.append([])
+			crowds.append(_crowd(Crowd.new(kind.model.call(v), ceili(float(kind.count) / kind.variants)), material))
+			if kind.sway > 0.5:
+				crowds[v].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			crowds[v].begin()
 		for i: int in kind.count:
 			var p := Vector2(rng.randf_range(AREA.position.x, AREA.end.x), rng.randf_range(AREA.position.y, AREA.end.y))
-			var spot := minf(_clearance(p), _clearance(p - Vector2(0, kind.behind)))
+			var spot := _clearance(p)
+			if spot > kind.gap and kind.behind > 0.0:
+				spot = _clearance(p - Vector2(0, kind.behind))
 			if spot < kind.gap:
 				continue
-			var size := rng.randf_range(0.8, 1.35)
-			var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size)
-			places[i % kind.variants].append(Transform3D(turn, Vector3(p.x, World.height(p, _clearance, noise), p.y)))
-		for v: int in kind.variants:
-			var many := MultiMesh.new()
-			many.transform_format = MultiMesh.TRANSFORM_3D
-			many.mesh = kind.model.call(v)
-			many.instance_count = places[v].size()
-			for i: int in places[v].size():
-				many.set_instance_transform(i, places[v][i])
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = many
-			add_child(node)
+			var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35))
+			crowds[i % crowds.size()].put(Transform3D(turn, Vector3(p.x, World.height(p, _clearance, noise), p.y)))
+		for crowd in crowds:
+			crowd.end()
+
+
+func _shader(title: String) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/%s.gdshader" % title)
+	_materials.append(material)
+	return material
+
+
+func _crowd(crowd: Crowd, material: Material = null) -> Crowd:
+	crowd.material_override = material
+	add_child(crowd)
+	return crowd
 
 
 func _range_mesh() -> Mesh:
